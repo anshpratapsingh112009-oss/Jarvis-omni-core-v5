@@ -42,9 +42,11 @@ class ChronicleDb(context: Context) :
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
 
-    // ---- Chronicle Memory ----
+    private fun normKey(key: String): String =
+        key.trim().lowercase().replace(Regex("""\s+"""), "_")
+
     fun rememberFact(key: String, value: String): String {
-        val k = key.trim().lowercase().replace(Regex("\s+"), "_")
+        val k = normKey(key)
         if (k.isBlank()) return "Empty memory key"
         val cv = ContentValues().apply {
             put("k", k)
@@ -56,7 +58,7 @@ class ChronicleDb(context: Context) :
     }
 
     fun recallFact(key: String): String? {
-        val k = key.trim().lowercase().replace(Regex("\s+"), "_")
+        val k = normKey(key)
         readableDatabase.query(
             T_MEM, arrayOf("v"), "k = ?", arrayOf(k), null, null, null
         ).use { c ->
@@ -66,7 +68,7 @@ class ChronicleDb(context: Context) :
     }
 
     fun forgetFact(key: String): String {
-        val k = key.trim().lowercase().replace(Regex("\s+"), "_")
+        val k = normKey(key)
         val rows = writableDatabase.delete(T_MEM, "k = ?", arrayOf(k))
         return if (rows > 0) "Forgot $k" else "No memory found for $k"
     }
@@ -76,9 +78,7 @@ class ChronicleDb(context: Context) :
         readableDatabase.query(
             T_MEM, arrayOf("k", "v"), null, null, null, null, "updated_at DESC", limit.toString()
         ).use { c ->
-            while (c.moveToNext()) {
-                list.add(c.getString(0) to c.getString(1))
-            }
+            while (c.moveToNext()) list.add(c.getString(0) to c.getString(1))
         }
         return list
     }
@@ -90,22 +90,20 @@ class ChronicleDb(context: Context) :
     }
 
     fun searchMemories(query: String): String {
-        val q = "%${query.trim().lowercase()}%"
+        val q = "%" + query.trim().lowercase() + "%"
         val list = mutableListOf<String>()
         readableDatabase.query(
             T_MEM, arrayOf("k", "v"), "k LIKE ? OR lower(v) LIKE ?",
             arrayOf(q, q), null, null, "updated_at DESC", "20"
         ).use { c ->
-            while (c.moveToNext()) {
-                list.add("${c.getString(0)}: ${c.getString(1)}")
-            }
+            while (c.moveToNext()) list.add("${c.getString(0)}: ${c.getString(1)}")
         }
         return if (list.isEmpty()) "No matching memory for '$query'" else list.joinToString("\n")
     }
 
-    // ---- Dukaan / Hisab-Kitab Ledger ----
     fun addLedger(type: String, amount: Double, method: String, note: String): String {
-        val t = if (type.lowercase().startsWith("exp") || type.lowercase().contains("kharch") || type.lowercase().contains("out"))
+        val lowerType = type.lowercase()
+        val t = if (lowerType.startsWith("exp") || lowerType.contains("kharch") || lowerType.contains("out"))
             "expense" else "income"
         if (amount <= 0.0) return "Invalid amount"
         val m = method.trim().ifBlank { "cash" }.lowercase()
@@ -133,12 +131,14 @@ class ChronicleDb(context: Context) :
                 val type = c.getString(0)
                 val method = c.getString(1).lowercase()
                 val sum = c.getDouble(2)
+                val isUpi = method.contains("upi") || method.contains("online") ||
+                        method.contains("gpay") || method.contains("paytm")
                 if (type == "income") {
                     income += sum
-                    if (method.contains("upi") || method.contains("online") || method.contains("gpay") || method.contains("paytm")) upi += sum else cash += sum
+                    if (isUpi) upi += sum else cash += sum
                 } else {
                     expense += sum
-                    if (method.contains("upi") || method.contains("online") || method.contains("gpay") || method.contains("paytm")) upi -= sum else cash -= sum
+                    if (isUpi) upi -= sum else cash -= sum
                 }
             }
         }
@@ -161,7 +161,6 @@ class ChronicleDb(context: Context) :
         return if (sb.isBlank()) "No ledger entries yet." else sb.toString().trim()
     }
 
-    // ---- Exports ----
     private fun csvEscape(s: String): String {
         return if (s.contains(",") || s.contains("\"") || s.contains("\n"))
             "\"" + s.replace("\"", "\"\"") + "\"" else s

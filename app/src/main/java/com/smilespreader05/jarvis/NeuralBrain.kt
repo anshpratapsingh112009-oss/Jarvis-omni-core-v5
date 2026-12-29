@@ -12,19 +12,20 @@ import java.util.concurrent.TimeUnit
 
 class NeuralBrain(
     private val vault: VaultManager,
-    hardware: HardwareController
+    private val hardware: HardwareController
 ) {
     private val executor = ToolExecutor(hardware)
-    private val hardwareRef = hardware
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS).build()
+        .readTimeout(60, TimeUnit.SECONDS)
+        .build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     sealed class AiResult {
         data class Success(val text: String, val model: String) : AiResult()
         data class Error(val message: String) : AiResult()
     }
+
     private data class ToolCall(val id: String, val name: String, val args: String)
     private sealed class Turn {
         data class Text(val content: String) : Turn()
@@ -37,27 +38,22 @@ class NeuralBrain(
         Reply in SAME language user used (Hindi/Hinglish/English). Keep short (1-3 sentences).
         Sub-routines you can switch into when asked:
         - F.R.I.D.A.Y.: expert full-stack coding/debugging in Python, Java, Kotlin, HTML, CSS, JS.
-        - E.D.I.T.H.: cybersecurity, OSINT, threat analysis, link/APK safety.
+        - E.D.I.T.H.: cybersecurity, OSINT, threat analysis, URL/APK safety.
         - K.A.R.E.N.: exam prep, study planner, structured step-by-step problem solving.
         You have DEVICE TOOLS + CHRONICLE MEMORY + HISAB-KITAB LEDGER tools.
         When user tells you to remember anything (family, shop, preference), call save_memory.
         When user adds income/expense or asks balance, call add_hisab / get_hisab_balance.
-        Call MULTIPLE tools if needed. Reply naturally after tool results.
+        Call MULTIPLE tools in one turn if needed. Reply naturally after tool results.
     """.trimIndent()
 
     private fun buildPrompt(): String {
-        val mem = try { ChronicleDb(hardware.appContext).allMemoriesText(20) } catch (_: Exception) { "No saved memories." }
+        val mem = try {
+            ChronicleDb(hardware.appContext).allMemoriesText(20)
+        } catch (_: Exception) {
+            "No saved memories."
+        }
         return basePrompt + "\n\nSaved User Memory (Chronicle):\n" + mem
     }
-
-    private val unusedOldPrompt = """
-        You are JARVIS (STARK OMNI-CORE V5.0), sharp witty loyal AI assistant.
-        Reply in SAME language user used (Hindi/Hinglish/English). Keep short (1-3 sentences).
-        You have DEVICE TOOLS. When user asks any device action, CALL the right tool.
-        You may call MULTIPLE tools in one turn (e.g. torch on + battery check).
-        Never ask "which tool" — just decide and call.
-        If user just chats / asks general knowledge, reply normally without tools.
-    """.trimIndent()
 
     suspend fun ask(userPrompt: String, history: List<Pair<String, String>> = emptyList()): AiResult =
         withContext(Dispatchers.IO) {
@@ -79,7 +75,9 @@ class NeuralBrain(
     private fun runToolLoop(apiKey: String, userPrompt: String, history: List<Pair<String, String>>): AiResult {
         val messages = JSONArray()
         messages.put(JSONObject().put("role", "system").put("content", buildPrompt()))
-        for ((role, content) in history) messages.put(JSONObject().put("role", role).put("content", content))
+        for ((role, content) in history) {
+            messages.put(JSONObject().put("role", role).put("content", content))
+        }
         messages.put(JSONObject().put("role", "user").put("content", userPrompt))
         for (round in 0 until 4) {
             when (val turn = callGroqTurn(apiKey, "llama-3.3-70b-versatile", messages)) {
@@ -88,15 +86,21 @@ class NeuralBrain(
                 is Turn.Calls -> {
                     val tcArr = JSONArray()
                     for (c in turn.list) {
-                        tcArr.put(JSONObject().put("id", c.id).put("type", "function")
-                            .put("function", JSONObject().put("name", c.name).put("arguments", c.args)))
+                        tcArr.put(
+                            JSONObject().put("id", c.id).put("type", "function")
+                                .put("function", JSONObject().put("name", c.name).put("arguments", c.args))
+                        )
                     }
-                    messages.put(JSONObject().put("role", "assistant")
-                        .put("content", JSONObject.NULL).put("tool_calls", tcArr))
+                    messages.put(
+                        JSONObject().put("role", "assistant")
+                            .put("content", JSONObject.NULL).put("tool_calls", tcArr)
+                    )
                     for (c in turn.list) {
                         val r = executor.execute(c.name, c.args)
-                        messages.put(JSONObject().put("role", "tool")
-                            .put("tool_call_id", c.id).put("content", r))
+                        messages.put(
+                            JSONObject().put("role", "tool")
+                                .put("tool_call_id", c.id).put("content", r)
+                        )
                     }
                 }
             }
@@ -114,7 +118,8 @@ class NeuralBrain(
             val req = Request.Builder()
                 .url("https://api.groq.com/openai/v1/chat/completions")
                 .header("Authorization", "Bearer $apiKey")
-                .post(body.toString().toRequestBody(jsonType)).build()
+                .post(body.toString().toRequestBody(jsonType))
+                .build()
             client.newCall(req).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) return Turn.Err("Groq HTTP ${resp.code}")
@@ -147,7 +152,7 @@ class NeuralBrain(
             }
             contents.put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", prompt))))
             val body = JSONObject()
-                .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
+                .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", buildPrompt()))))
                 .put("contents", contents)
             val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey"
             val req = Request.Builder().url(url).post(body.toString().toRequestBody(jsonType)).build()
