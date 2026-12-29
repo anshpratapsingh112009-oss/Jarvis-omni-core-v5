@@ -11,6 +11,7 @@ class ToolExecutor(private val hardware: HardwareController) {
     private val adv by lazy { AdvancedHardwareHelper(hardware.appContext) }
     private val skills by lazy { DynamicSkillEngine(hardware.appContext) }
     private val simEngine by lazy { SimulationEngine(VaultManager(hardware.appContext)) }
+    private val holoEngine by lazy { HologramEngine(VaultManager(hardware.appContext)) }
     fun memoryContext(): android.content.Context = hardware.appContext
 
     fun execute(name: String, argsJson: String): String {
@@ -133,6 +134,13 @@ class ToolExecutor(private val hardware: HardwareController) {
                     val topic = args.optString("topic")
                     val details = args.optString("details", "")
                     val res = simEngine.generateCustomWithLlm(topic, details)
+                    hardware.openSandbox(res.html)
+                    res.summary
+                }
+                "explore_hologram" -> {
+                    val topic = args.optString("topic")
+                    val details = args.optString("details", "")
+                    val res = holoEngine.generateCustom(topic, details)
                     hardware.openSandbox(res.html)
                     res.summary
                 }

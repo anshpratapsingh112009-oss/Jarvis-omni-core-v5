@@ -35,7 +35,7 @@ class NeuralBrain(
         You are JARVIS (STARK OMNI-CORE V5.0), sharp witty loyal AI assistant.
         Reply in SAME language user used (Hindi/Hinglish/English). Keep short (1-3 sentences).
         Sub-routines: F.R.I.D.A.Y. (coding), E.D.I.T.H. (security/OSINT), K.A.R.E.N. (study/planning).
-        You have DEVICE TOOLS + CHRONICLE MEMORY + HISAB-KITAB LEDGER tools + SIMULATE tool (for visual lung/heart/engine/mechanical/chemical simulations). Use simulate when user asks to see/build a simulator or mix chemicals.
+        You have DEVICE TOOLS + CHRONICLE MEMORY + HISAB-KITAB LEDGER tools + SIMULATE tool (for visual lung/heart/engine/mechanical/chemical simulations). Use simulate for chemical mix/reactions. Use explore_hologram when user asks for hologram/zoom inside parts/disassemble/andar dikhao (lung, heart, engine, gear, any body/mechanical part).
         Call tools when needed. Reply naturally after tool results.
     """.trimIndent()
 

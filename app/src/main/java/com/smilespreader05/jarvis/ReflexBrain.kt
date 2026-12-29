@@ -8,6 +8,7 @@ class ReflexBrain(context: Context) {
     private val voiceLock = VoiceLockManager(context.applicationContext)
     private val battery = BatteryAwareManager(context.applicationContext)
     private val simEngine = SimulationEngine(VaultManager(context.applicationContext))
+    private val holoEngine = HologramEngine(VaultManager(context.applicationContext))
 
     data class ReflexResult(
         val handled: Boolean,
@@ -20,6 +21,13 @@ class ReflexBrain(context: Context) {
         val lower = input.lowercase()
 
         // 1. Aegis Guard check
+        // Offline hologram explorer (zoom + explode parts)
+        val holo = holoEngine.tryLocal(input)
+        if (holo != null) {
+            hardware.openSandbox(holo.html)
+            return ReflexResult(true, holo.summary)
+        }
+
         // Offline instant simulators
         if (lower.contains("simulator") || lower.contains("simulate") || lower.contains("simulation") ||
             lower.contains("mix karo") || lower.contains("mix kar") || lower.contains("reaction batao")) {

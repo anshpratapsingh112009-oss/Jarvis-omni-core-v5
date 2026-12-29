@@ -86,6 +86,8 @@ object ToolRegistry {
             """{"type":"object","properties":{}}"""),
         ToolDef("simulate", "Launch an interactive visual simulator (HTML/Canvas) for ANY concept: human lung, heart, car engine, mechanical parts, chemical mixing/reactions, physics, etc.",
             """{"type":"object","properties":{"topic":{"type":"string"},"details":{"type":"string"}},"required":["topic"]}"""),
+        ToolDef("explore_hologram", "Open a Tony Stark style interactive hologram explorer (zoom inside parts, exploded view) for ANY topic: human lung, heart, car engine, gears, mechanical parts, etc.",
+            """{"type":"object","properties":{"topic":{"type":"string"},"details":{"type":"string"}},"required":["topic"]}"""),
     )
 
     fun toGroqToolsJson(): JSONArray {
