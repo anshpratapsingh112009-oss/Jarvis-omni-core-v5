@@ -68,6 +68,13 @@ fun JarvisRoot() {
         hasMic = result[Manifest.permission.RECORD_AUDIO] == true || hasMicPermission(context)
     }
 
+    val camPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        JarvisVoiceService.logState.value += if (granted)
+            "\n📷 Camera permission granted — ab CAM WAVE dabao"
+        else
+            "\n❌ Camera permission denied"
+    }
+
     val overlayLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         hasOverlay = Settings.canDrawOverlays(context)
         if (hasOverlay) {
@@ -251,7 +258,7 @@ fun JarvisRoot() {
                         JarvisVoiceService.logState.value += "\n📷 Camera Wave OFF"
                     } else {
                         if (!hasCamPermission(context)) {
-                            JarvisVoiceService.logState.value += "\nGrant Camera permission first via OCR button"
+                            camPermLauncher.launch(Manifest.permission.CAMERA)
                         } else {
                             val t = CameraHandWaveTrigger(context) {
                                 sendAction(JarvisVoiceService.ACTION_MIC)

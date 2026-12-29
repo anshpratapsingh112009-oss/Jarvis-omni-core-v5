@@ -50,6 +50,7 @@ class VoiceOrchestrator(
     fun startLive() {
         wakeEnabled = false
         liveEnabled = true
+        recog.stop()
         recog.startLive { text ->
             recog.pause()
             handleCommand(text)
@@ -60,6 +61,7 @@ class VoiceOrchestrator(
     fun startWake() {
         liveEnabled = false
         wakeEnabled = true
+        recog.stop()
         listenWake()
         onLog("🟡 Wake-word ON — say JARVIS")
     }
@@ -71,7 +73,7 @@ class VoiceOrchestrator(
                 onLog("🔔 Wake detected — speak command")
                 recog.startManual({ t -> if (t.isNotBlank()) handleCommand(t) },
                     onError = { err ->
-                        onLog("Mic error: $err")
+                        if (err != 6 && err != 7 && err != -1) onLog("Mic error: $err")
                         if (wakeEnabled) scope.launch {
                             delay(400)
                             if (wakeEnabled && recog.mode != VoiceRecognizer.Mode.WAKE) listenWake()
@@ -88,8 +90,17 @@ class VoiceOrchestrator(
         if (!recog.isAvailable()) { onLog("SpeechRecognizer unavailable"); return }
         liveEnabled = false
         wakeEnabled = false
-        recog.startManual({ t -> if (t.isNotBlank()) handleCommand(t) },
-            onError = { e -> onLog("Mic error: $e") })
+        recog.stop()
+        recog.startManual(
+            onFinal = { t -> if (t.isNotBlank()) handleCommand(t) },
+            onError = { e ->
+                if (e == -1 || e == 7 || e == 6) {
+                    onLog("🎤 Kuch sunai nahi diya — dobara MIC dabayein")
+                } else {
+                    onLog("Mic error: $e")
+                }
+            }
+        )
         onLog("🎤 Listening (manual)...")
     }
 

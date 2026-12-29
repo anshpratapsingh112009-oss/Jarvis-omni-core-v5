@@ -17,7 +17,7 @@ class VoiceRecognizer(private val context: Context) {
 
     private var sr: SpeechRecognizer? = null
     private val main = Handler(Looper.getMainLooper())
-    private var paused = false
+    @Volatile private var paused = false
     private var onFinal: ((String) -> Unit)? = null
     private var onPartial: ((String) -> Unit)? = null
     private var onErrorCb: ((Int) -> Unit)? = null
@@ -84,14 +84,36 @@ class VoiceRecognizer(private val context: Context) {
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
+
                 override fun onError(error: Int) {
-                    onErrorCb?.invoke(error)
+                    val isSilence = error == SpeechRecognizer.ERROR_NO_MATCH ||
+                            error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+
+                    // Manual mode: do NOT loop infinitely
+                    if (mode == Mode.MANUAL) {
+                        mode = Mode.IDLE
+                        paused = false
+                        if (isSilence) onErrorCb?.invoke(-1) else onErrorCb?.invoke(error)
+                        return
+                    }
+
+                    // Live / Wake: silence is normal, don't spam UI logs
+                    if (!isSilence) onErrorCb?.invoke(error)
                     if (paused || mode == Mode.IDLE) return
-                    val delayMs = if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1200L else 350L
-                    main.postDelayed({ if (!paused && mode != Mode.IDLE) createAndListen() }, delayMs)
+
+                    val delayMs = when {
+                        error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 1500L
+                        isSilence -> 900L
+                        else -> 1200L
+                    }
+                    main.postDelayed({
+                        if (!paused && mode != Mode.IDLE) createAndListen()
+                    }, delayMs)
                 }
+
                 override fun onResults(results: Bundle?) {
-                    val txt = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    val txt = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull().orEmpty()
                     when (mode) {
                         Mode.WAKE -> {
                             if (txt.lowercase().contains("jarvis")) {
@@ -99,12 +121,18 @@ class VoiceRecognizer(private val context: Context) {
                                 paused = false
                                 onFinal?.invoke(txt)
                             } else if (!paused) {
-                                main.postDelayed({ if (!paused && mode == Mode.WAKE) createAndListen() }, 120L)
+                                main.postDelayed({
+                                    if (!paused && mode == Mode.WAKE) createAndListen()
+                                }, 200L)
                             }
                         }
                         Mode.LIVE -> {
                             if (txt.isNotBlank()) onFinal?.invoke(txt)
-                            if (!paused && mode == Mode.LIVE) main.postDelayed({ if (!paused && mode == Mode.LIVE) createAndListen() }, 120L)
+                            if (!paused && mode == Mode.LIVE) {
+                                main.postDelayed({
+                                    if (!paused && mode == Mode.LIVE) createAndListen()
+                                }, 150L)
+                            }
                         }
                         Mode.MANUAL -> {
                             if (txt.isNotBlank()) onFinal?.invoke(txt)
@@ -113,12 +141,16 @@ class VoiceRecognizer(private val context: Context) {
                         Mode.IDLE -> {}
                     }
                 }
+
                 override fun onPartialResults(partialResults: Bundle?) {
-                    val t = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    val t = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull().orEmpty()
                     if (t.isNotBlank()) onPartial?.invoke(t)
                 }
+
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
+
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, langTag)
