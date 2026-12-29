@@ -27,7 +27,17 @@ object ToolRegistry {
         ToolDef("write_clipboard", "Copy given text into clipboard.",
             """{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}"""),
         ToolDef("clean_ram", "Free background RAM / clean memory.",
-            """{"type":"object","properties":{}}""")
+            """{"type":"object","properties":{}}"""),
+        ToolDef("scroll_screen", "Scroll the current screen up or down.",
+            """{"type":"object","properties":{"direction":{"type":"string","enum":["up","down"]}},"required":["direction"]}"""),
+        ToolDef("global_action", "Perform Android navigation: home, back, recents, notifications.",
+            """{"type":"object","properties":{"action":{"type":"string","enum":["home","back","recents","notifications"]}},"required":["action"]}"""),
+        ToolDef("click_text", "Find visible text or button on screen and tap it automatically.",
+            """{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}"""),
+        ToolDef("type_text", "Type text into the currently focused/editable input box.",
+            """{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}"""),
+        ToolDef("whatsapp_send", "Send a WhatsApp message automatically to a contact name or number.",
+            """{"type":"object","properties":{"contact":{"type":"string"},"message":{"type":"string"}},"required":["contact","message"]}""")
     )
 
     fun toGroqToolsJson(): JSONArray {

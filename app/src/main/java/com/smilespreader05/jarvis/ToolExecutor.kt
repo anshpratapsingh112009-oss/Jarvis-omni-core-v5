@@ -33,6 +33,31 @@ class ToolExecutor(private val hardware: HardwareController) {
                     "Copied to clipboard"
                 }
                 "clean_ram" -> hardware.cleanRam()
+                "scroll_screen" -> {
+                    val svc = JarvisAccessibilityService.instance
+                        ?: return "Accessibility service OFF. Enable Settings > Accessibility > JARVIS Ghost Automation."
+                    svc.performScroll(args.optString("direction", "down"))
+                }
+                "global_action" -> {
+                    val svc = JarvisAccessibilityService.instance
+                        ?: return "Accessibility service OFF. Enable in Settings > Accessibility."
+                    svc.performGlobal(args.optString("action", "home"))
+                }
+                "click_text" -> {
+                    val svc = JarvisAccessibilityService.instance
+                        ?: return "Accessibility service OFF. Enable in Settings > Accessibility."
+                    svc.clickByText(args.optString("text"))
+                }
+                "type_text" -> {
+                    val svc = JarvisAccessibilityService.instance
+                        ?: return "Accessibility service OFF. Enable in Settings > Accessibility."
+                    svc.typeIntoFocused(args.optString("text"))
+                }
+                "whatsapp_send" -> {
+                    val svc = JarvisAccessibilityService.instance
+                        ?: return "Accessibility service OFF. Enable in Settings > Accessibility."
+                    svc.whatsAppAutoSend(args.optString("contact"), args.optString("message"))
+                }
                 else -> "Unknown tool: $name"
             }
         } catch (e: Exception) {

@@ -78,6 +78,12 @@ fun JarvisRoot() {
         ContextCompat.startForegroundService(context, i)
     }
 
+    fun openAccessibilitySettings() {
+        val i = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(i)
+    }
+
     fun launchHud() {
         if (Settings.canDrawOverlays(context)) {
             ContextCompat.startForegroundService(context, Intent(context, JarvisHudService::class.java))
@@ -140,6 +146,10 @@ fun JarvisRoot() {
                 OutlinedButton(onClick = { sendAction(JarvisVoiceService.ACTION_MUTE) }, modifier = Modifier.weight(1f)) {
                     Text(if (muted) "🔇" else "🔊")
                 }
+                OutlinedButton(
+                    onClick = { openAccessibilitySettings() },
+                    modifier = Modifier.weight(1f)
+                ) { Text("♿ AUTO") }
                 Button(
                     onClick = { launchHud() },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6A1B9A)),

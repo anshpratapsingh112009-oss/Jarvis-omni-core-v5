@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">JARVIS</string>
+    <string name="accessibility_desc">JARVIS Ghost Automation: enables hands-free scrolling, smart screen-text auto-click, and WhatsApp auto-sender.</string>
+</resources>
