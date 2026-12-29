@@ -12,23 +12,54 @@ import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
-import android.view.*
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowManager
 import android.widget.LinearLayout
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import kotlinx.coroutines.*
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 class JarvisHudService : Service() {
 
@@ -67,8 +98,7 @@ class JarvisHudService : Service() {
         }
         val reactorView = ArcReactorView(this)
         val size = (76 * resources.displayMetrics.density).toInt()
-        val lpReactor = LinearLayout.LayoutParams(size, size)
-        container.addView(reactorView, lpReactor)
+        container.addView(reactorView, LinearLayout.LayoutParams(size, size))
 
         val cv = ComposeView(this).apply {
             visibility = View.GONE
@@ -76,19 +106,19 @@ class JarvisHudService : Service() {
             setViewTreeSavedStateRegistryOwner(hudOwner)
             setViewTreeViewModelStoreOwner(hudOwner)
         }
-        container.addView(cv, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
+        container.addView(
+            cv,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
 
         val density = resources.displayMetrics.density
         val wlp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
-            if (Build.VERSION.SDK_INT >= 26)
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else
-                @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
@@ -112,10 +142,8 @@ class JarvisHudService : Service() {
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = ev.rawX - downX
-                    val dy = ev.rawY - downY
-                    wlp.x = startX + dx.toInt()
-                    wlp.y = startY + dy.toInt()
+                    wlp.x = startX + (ev.rawX - downX).toInt()
+                    wlp.y = startY + (ev.rawY - downY).toInt()
                     try { wm.updateViewLayout(container, wlp) } catch (_: Exception) {}
                     true
                 }
@@ -152,7 +180,7 @@ class JarvisHudService : Service() {
                 val intent = Intent(this@JarvisHudService, JarvisVoiceService::class.java)
                     .setAction(JarvisVoiceService.ACTION_MIC)
                 try { ContextCompat.startForegroundService(this@JarvisHudService, intent) } catch (_: Exception) {}
-                JarvisVoiceService.logState.value = "👋 Air-Wave gesture detected — listening"
+                JarvisVoiceService.logState.value = "👋 Air-Wave gesture — listening"
                 if (!expanded) togglePanel()
             }
         }
@@ -180,81 +208,83 @@ class JarvisHudService : Service() {
         reactor?.setReactorState(state)
     }
 
-    @androidx.compose.runtime.Composable
+    @Composable
     private fun HudPanelContent() {
         val log by JarvisVoiceService.logState.collectAsState()
         val mode by JarvisVoiceService.modeState.collectAsState()
-        var textInput by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+        var textInput by remember { mutableStateOf("") }
 
         fun fire(action: String, text: String? = null) {
-            val i = Intent(this, JarvisVoiceService::class.java).setAction(action)
+            val i = Intent(this@JarvisHudService, JarvisVoiceService::class.java).setAction(action)
             if (text != null) i.putExtra("text", text)
-            try { ContextCompat.startForegroundService(this, i) } catch (_: Exception) {}
+            try { ContextCompat.startForegroundService(this@JarvisHudService, i) } catch (_: Exception) {}
         }
 
-        androidx.compose.material3.MaterialTheme(
-            colorScheme = androidx.compose.material3.darkColorScheme(
-                primary = androidx.compose.ui.graphics.Color(0xFF00E5FF),
-                background = androidx.compose.ui.graphics.Color(0xE6111631),
-                surface = androidx.compose.ui.graphics.Color(0xF2111631)
+        MaterialTheme(
+            colorScheme = darkColorScheme(
+                primary = Color(0xFF00E5FF),
+                background = Color(0xE6111631),
+                surface = Color(0xF2111631)
             )
         ) {
-            androidx.compose.material3.Card(
-                modifier = androidx.compose.ui.Modifier
-                    .width(280.dp)
-                    .padding(top = 6.dp)
-            ) {
-                androidx.compose.foundation.layout.Column(
-                    modifier = androidx.compose.ui.Modifier.padding(10.dp),
-                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)
+            Card(modifier = Modifier.width(280.dp).padding(top = 6.dp)) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    androidx.compose.material3.Text("STARK HUD • $mode", color = androidx.compose.ui.graphics.Color(0xFF00E5FF))
-                    androidx.compose.material3.Text(
+                    Text("STARK HUD • $mode", color = Color(0xFF00E5FF))
+                    Text(
                         log.takeLast(220),
-                        color = androidx.compose.ui.graphics.Color(0xFFB2EBF2),
+                        color = Color(0xFFB2EBF2),
                         fontSize = 11.sp,
                         maxLines = 4
                     )
-                    androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
-                        androidx.compose.material3.OutlinedTextField(
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        OutlinedTextField(
                             value = textInput,
                             onValueChange = { textInput = it },
-                            modifier = androidx.compose.ui.Modifier.weight(1f),
+                            modifier = Modifier.weight(1f),
                             singleLine = true,
-                            label = { androidx.compose.material3.Text("Command", fontSize = 11.sp) }
+                            label = { Text("Command", fontSize = 11.sp) }
                         )
-                        androidx.compose.material3.Button(onClick = {
-                            if (textInput.isNotBlank()) { fire(JarvisVoiceService.ACTION_TEXT, textInput); textInput = "" }
-                        }) { androidx.compose.material3.Text("GO") }
+                        Button(onClick = {
+                            if (textInput.isNotBlank()) {
+                                fire(JarvisVoiceService.ACTION_TEXT, textInput)
+                                textInput = ""
+                            }
+                        }) { Text("GO") }
                     }
-                    androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
-                        androidx.compose.material3.Button(onClick = { fire(JarvisVoiceService.ACTION_MIC) }, modifier = androidx.compose.ui.Modifier.weight(1f)) { androidx.compose.material3.Text("🎤") }
-                        androidx.compose.material3.Button(onClick = { fire(if (mode == "LIVE") JarvisVoiceService.ACTION_STOP else JarvisVoiceService.ACTION_LIVE) }, modifier = androidx.compose.ui.Modifier.weight(1f)) { androidx.compose.material3.Text("LIVE") }
-                        androidx.compose.material3.Button(onClick = { fire(if (mode == "WAKE") JarvisVoiceService.ACTION_STOP else JarvisVoiceService.ACTION_WAKE) }, modifier = androidx.compose.ui.Modifier.weight(1f)) { androidx.compose.material3.Text("WAKE") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Button(onClick = { fire(JarvisVoiceService.ACTION_MIC) }, modifier = Modifier.weight(1f)) { Text("🎤") }
+                        Button(onClick = {
+                            fire(if (mode == "LIVE") JarvisVoiceService.ACTION_STOP else JarvisVoiceService.ACTION_LIVE)
+                        }, modifier = Modifier.weight(1f)) { Text("LIVE") }
+                        Button(onClick = {
+                            fire(if (mode == "WAKE") JarvisVoiceService.ACTION_STOP else JarvisVoiceService.ACTION_WAKE)
+                        }, modifier = Modifier.weight(1f)) { Text("WAKE") }
                     }
-                    androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
-                        androidx.compose.material3.OutlinedButton(onClick = { fire(JarvisVoiceService.ACTION_MUTE) }, modifier = androidx.compose.ui.Modifier.weight(1f)) { androidx.compose.material3.Text("🔊") }
-                        androidx.compose.material3.OutlinedButton(onClick = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        OutlinedButton(onClick = { fire(JarvisVoiceService.ACTION_MUTE) }, modifier = Modifier.weight(1f)) { Text("🔊") }
+                        OutlinedButton(onClick = {
                             scope.launch {
                                 JarvisVoiceService.logState.value += "\nOTA syncing..."
                                 val res = otaEngine.syncPatch()
                                 JarvisVoiceService.logState.value += "\n$res"
                             }
-                        }, modifier = androidx.compose.ui.Modifier.weight(1f)) { androidx.compose.material3.Text("OTA") }
-                        androidx.compose.material3.Button(
+                        }, modifier = Modifier.weight(1f)) { Text("OTA") }
+                        Button(
                             onClick = {
-                                scope.launch {
-                                    fire(JarvisVoiceService.ACTION_SHUTDOWN)
-                                    stopSelf()
-                                }
+                                fire(JarvisVoiceService.ACTION_SHUTDOWN)
+                                stopSelf()
                             },
-                            modifier = androidx.compose.ui.Modifier.weight(1f)
-                        ) { androidx.compose.material3.Text("🛑") }
+                            modifier = Modifier.weight(1f)
+                        ) { Text("🛑") }
                     }
                 }
             }
         }
-    
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onDestroy() {
@@ -273,7 +303,9 @@ class JarvisHudService : Service() {
     }
 
     private fun ensureForeground() {
-        val openPi = PendingIntent.getActivity(this, 3, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val openPi = PendingIntent.getActivity(
+            this, 3, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+        )
         val notif: Notification = NotificationCompat.Builder(this, CH_ID)
             .setContentTitle("JARVIS HUD Active")
             .setContentText("Arc Reactor floating overlay")
@@ -294,6 +326,7 @@ class JarvisHudService : Service() {
         private val controller = SavedStateRegistryController.create(this)
 
         init {
+            controller.performAttach()
             controller.performRestore(null)
             registry.currentState = Lifecycle.State.RESUMED
         }
