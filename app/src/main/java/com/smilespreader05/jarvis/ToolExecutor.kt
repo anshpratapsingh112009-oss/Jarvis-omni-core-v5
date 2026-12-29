@@ -8,6 +8,8 @@ class ToolExecutor(private val hardware: HardwareController) {
     private val sos by lazy { SosManager(hardware.appContext) }
     private val briefing by lazy { WebBriefing() }
     private val fileHelper by lazy { FileManagerHelper(hardware.appContext) }
+    private val adv by lazy { AdvancedHardwareHelper(hardware.appContext) }
+    private val skills by lazy { DynamicSkillEngine(hardware.appContext) }
     fun memoryContext(): android.content.Context = hardware.appContext
 
     fun execute(name: String, argsJson: String): String {
@@ -116,6 +118,16 @@ class ToolExecutor(private val hardware: HardwareController) {
                 "get_news" -> briefing.getNewsHeadlines()
                 "list_downloads" -> fileHelper.listDownloads()
                 "read_download_file" -> fileHelper.readDownloadsFile(args.optString("name"))
+                "get_location" -> adv.getLocation()
+                "read_sms" -> adv.readRecentSms(args.optInt("limit", 5))
+                "read_calls" -> adv.readRecentCalls(args.optInt("limit", 5))
+                "vibrate_pulse" -> adv.vibratePulse(args.optLong("ms", 80L))
+                "termux_run" -> TermuxBridge.runCommand(hardware.appContext, args.optString("command"))
+                "create_dynamic_skill" -> skills.saveSkill(
+                    args.optString("trigger"), args.optString("tool"),
+                    args.optString("arg"), args.optString("description", "")
+                )
+                "list_dynamic_skills" -> skills.listSkills()
                 else -> "Unknown tool: $name"
             }
         } catch (e: Exception) {

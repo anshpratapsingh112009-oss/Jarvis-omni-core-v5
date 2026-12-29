@@ -4,6 +4,8 @@ import android.content.Context
 
 class ReflexBrain(context: Context) {
     val hardware = HardwareController(context.applicationContext)
+    private val skills = DynamicSkillEngine(context.applicationContext)
+    private val voiceLock = VoiceLockManager(context.applicationContext)
     data class ReflexResult(val handled: Boolean, val reply: String = "")
 
     fun process(raw: String): ReflexResult {
@@ -12,6 +14,8 @@ class ReflexBrain(context: Context) {
         val lower = input.lowercase()
 
         val verdict = AegisGuard.inspectCommand(input)
+        if (verdict.blocked) return ReflexResult(true, "AEGIS ALERT (${verdict.severity}): ${verdict.reason}")
+        skills.matchSkill(input)?.let { (tool, arg) -> return ReflexResult(true, ToolExecutor(hardware).execute(tool, arg)) }
         if (verdict.blocked) return ReflexResult(true, "AEGIS ALERT (${verdict.severity}): ${verdict.reason}")
 
         if (matchesAny(lower, "torch on", "flashlight on", "light on", "torch jalao", "batti jalao"))

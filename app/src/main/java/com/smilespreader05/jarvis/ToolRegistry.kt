@@ -69,7 +69,21 @@ object ToolRegistry {
         ToolDef("list_downloads", "List recent files in Downloads folder.",
             """{"type":"object","properties":{}}"""),
         ToolDef("read_download_file", "Read text content of a file in Downloads by name.",
-            """{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}""")
+            """{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}"""),
+        ToolDef("get_location", "Get current GPS coordinates.",
+            """{"type":"object","properties":{}}"""),
+        ToolDef("read_sms", "Read recent SMS messages.",
+            """{"type":"object","properties":{"limit":{"type":"number"}}}"""),
+        ToolDef("read_calls", "Read recent call log entries.",
+            """{"type":"object","properties":{"limit":{"type":"number"}}}"""),
+        ToolDef("vibrate_pulse", "Trigger a short haptic vibration pulse.",
+            """{"type":"object","properties":{"ms":{"type":"number"}}}"""),
+        ToolDef("termux_run", "Run a shell command in Termux via com.termux.RUN_COMMAND.",
+            """{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}"""),
+        ToolDef("create_dynamic_skill", "Create a custom macro skill trigger -> tool action.",
+            """{"type":"object","properties":{"trigger":{"type":"string"},"tool":{"type":"string"},"arg":{"type":"string"},"description":{"type":"string"}},"required":["trigger","tool","arg"]}"""),
+        ToolDef("list_dynamic_skills", "List saved custom macro skills.",
+            """{"type":"object","properties":{}}""")
     )
 
     fun toGroqToolsJson(): JSONArray {

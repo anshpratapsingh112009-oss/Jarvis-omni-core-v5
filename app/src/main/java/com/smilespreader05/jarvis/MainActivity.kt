@@ -188,6 +188,10 @@ fun JarvisRoot() {
                 Button(onClick = {
                     context.startActivity(Intent(context, OcrActivity::class.java))
                 }, modifier = Modifier.weight(1f)) { Text("OCR") }
+                OutlinedButton(onClick = {
+                    val res = TermuxBridge.runCommand(context, "echo JARVIS_TERMUX_OK")
+                    JarvisVoiceService.logState.value += "\n$res"
+                }, modifier = Modifier.weight(1f)) { Text("TERMUX") }
                 OutlinedButton(onClick = { openNotificationAccess() }, modifier = Modifier.weight(1f)) { Text("🔔 AEGIS") }
             }
 
