@@ -82,6 +82,11 @@ class JarvisHudService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            android.util.Log.e("JarvisHud", "Overlay permission missing, stopping service")
+            stopSelf()
+            return
+        }
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         createChannel()
         ensureForeground()
@@ -161,7 +166,12 @@ class JarvisHudService : Service() {
         composeView = cv
         params = wlp
         cv.setContent { HudPanelContent() }
-        try { wm.addView(container, wlp) } catch (_: Exception) {}
+        try {
+            wm.addView(container, wlp)
+        } catch (e: Exception) {
+            android.util.Log.e("JarvisHud", "addView failed: ${e.message}")
+            stopSelf()
+        }
     }
 
     private fun togglePanel() {
