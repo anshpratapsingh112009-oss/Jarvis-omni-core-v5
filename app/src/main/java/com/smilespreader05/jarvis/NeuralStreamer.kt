@@ -32,19 +32,29 @@ class NeuralStreamer(
         history: List<Pair<String, String>>,
         onSentence: (String) -> Unit
     ): NeuralBrain.AiResult = withContext(Dispatchers.IO) {
-        val apiKey = vault.getGroqKey()
-        if (apiKey.isBlank()) return@withContext NeuralBrain.AiResult.Error("Groq key missing")
+        val candidates = SmartRouter.candidates(vault, prompt, wantTools = true, needsSim = false, preferStream = true)
+            .filter { it.provider == "groq" }
+        if (candidates.isEmpty()) return@withContext NeuralBrain.AiResult.Error("No Groq API key. Add key in Vault.")
         val messages = JSONArray()
         messages.put(JSONObject().put("role", "system").put("content", buildPrompt()))
         for ((role, content) in history) {
             messages.put(JSONObject().put("role", role).put("content", content))
         }
         messages.put(JSONObject().put("role", "user").put("content", prompt))
-        val model = "llama-3.1-8b-instant"
-        try {
+        var lastErr = "Stream failed"
+        for (cand in candidates) {
+            val apiKey = cand.apiKey
+            val model = cand.model
+            try {
             for (round in 0 until 3) {
-                val outcome = streamer.streamChat(apiKey, model, messages, ToolRegistry.toGroqToolsJson()) { sentence ->
-                    onSentence(sentence)
+                val outcome = try {
+                    streamer.streamChat(apiKey, model, messages, ToolRegistry.toGroqToolsJson()) { sentence ->
+                        onSentence(sentence)
+                    }
+                } catch (e: Exception) {
+                    val code = Regex("HTTP (\\d+)").find(e.message ?: "")?.groupValues?.get(1)?.toIntOrNull() ?: 400
+                    SmartRouter.markFailure("groq", model, apiKey, code)
+                    throw e
                 }
                 if (outcome.toolCalls.isEmpty()) {
                     if (outcome.text.isBlank()) return@withContext NeuralBrain.AiResult.Error("Empty reply")
@@ -64,8 +74,10 @@ class NeuralStreamer(
                 }
             }
             NeuralBrain.AiResult.Error("Tool loop exceeded")
-        } catch (e: Exception) {
-            NeuralBrain.AiResult.Error("Stream error: ${e.message}")
+            } catch (e: Exception) {
+                lastErr = e.message ?: "Stream error"
+            }
         }
+        NeuralBrain.AiResult.Error(lastErr)
     }
 }

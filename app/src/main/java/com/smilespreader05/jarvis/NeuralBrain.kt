@@ -48,29 +48,42 @@ class NeuralBrain(
 
     suspend fun ask(userPrompt: String, history: List<Pair<String, String>> = emptyList()): AiResult =
         withContext(Dispatchers.IO) {
-            val groqKey = vault.getGroqKey()
-            val geminiKey = vault.getGeminiKey()
-            if (groqKey.isBlank() && geminiKey.isBlank())
-                return@withContext AiResult.Error("No API key.")
-            if (groqKey.isNotBlank()) {
-                val r = runToolLoop(groqKey, userPrompt, history)
-                if (r is AiResult.Success) return@withContext r
+            val needsSim = userPrompt.lowercase().let {
+                it.contains("simulat") || it.contains("hologram") || it.contains("mix") || it.contains("reaction")
             }
-            if (geminiKey.isNotBlank()) {
-                val r = geminiText(geminiKey, userPrompt, history)
-                if (r is AiResult.Success) return@withContext r
+            val cands = SmartRouter.candidates(vault, userPrompt, wantTools = true, needsSim = needsSim, preferStream = false)
+            if (cands.isEmpty()) return@withContext AiResult.Error("No API key. Save Groq/Gemini key in Vault.")
+            var lastErr = "All AI models failed"
+            for (c in cands) {
+                if (c.provider == "groq") {
+                    val r = runToolLoop(c.apiKey, c.model, userPrompt, history)
+                    if (r is AiResult.Success) {
+                        SmartRouter.markSuccess("groq", c.model, c.apiKey)
+                        return@withContext r
+                    }
+                    val code = Regex("HTTP (\\d+)").find((r as? AiResult.Error)?.message ?: "")?.groupValues?.get(1)?.toIntOrNull() ?: 500
+                    SmartRouter.markFailure("groq", c.model, c.apiKey, code)
+                    lastErr = (r as? AiResult.Error)?.message ?: lastErr
+                } else if (c.provider == "gemini") {
+                    val r = geminiText(c.apiKey, userPrompt, history)
+                    if (r is AiResult.Success) {
+                        SmartRouter.markSuccess("gemini", c.model, c.apiKey)
+                        return@withContext r
+                    }
+                    lastErr = (r as? AiResult.Error)?.message ?: lastErr
+                }
             }
-            AiResult.Error("All AI models failed.")
+            AiResult.Error(lastErr)
         }
 
-    private fun runToolLoop(apiKey: String, userPrompt: String, history: List<Pair<String, String>>): AiResult {
+    private fun runToolLoop(apiKey: String, model: String, userPrompt: String, history: List<Pair<String, String>>): AiResult {
         val msgs = JSONArray()
         msgs.put(JSONObject().put("role", "system").put("content", buildPrompt()))
         for ((r, c) in history) msgs.put(JSONObject().put("role", r).put("content", c))
         msgs.put(JSONObject().put("role", "user").put("content", userPrompt))
         for (round in 0 until 4) {
-            when (val turn = callGroqTurn(apiKey, "llama-3.3-70b-versatile", msgs)) {
-                is Turn.Text -> return AiResult.Success(turn.content, "llama-3.3-70b")
+            when (val turn = callGroqTurn(apiKey, model, msgs)) {
+                is Turn.Text -> return AiResult.Success(turn.content, model)
                 is Turn.Err -> return AiResult.Error(turn.msg)
                 is Turn.Calls -> {
                     val tcArr = JSONArray()
@@ -100,7 +113,26 @@ class NeuralBrain(
                 .post(body.toString().toRequestBody(jsonType)).build()
             client.newCall(req).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) return Turn.Err("Groq HTTP ${resp.code}")
+                if (!resp.isSuccessful) {
+                    if (resp.code == 400) {
+                        val noToolBody = JSONObject()
+                            .put("model", model).put("messages", messages)
+                            .put("temperature", 0.4).put("max_tokens", 500)
+                        val req2 = Request.Builder()
+                            .url("https://api.groq.com/openai/v1/chat/completions")
+                            .header("Authorization", "Bearer $apiKey")
+                            .post(noToolBody.toString().toRequestBody(jsonType)).build()
+                        client.newCall(req2).execute().use { r2 ->
+                            val raw2 = r2.body?.string().orEmpty()
+                            if (!r2.isSuccessful) return Turn.Err("Groq HTTP ${r2.code}")
+                            val c2 = JSONObject(raw2).getJSONArray("choices").getJSONObject(0)
+                                .getJSONObject("message").optString("content", "").trim()
+                            if (c2.isBlank()) return Turn.Err("Empty reply")
+                            return Turn.Text(c2)
+                        }
+                    }
+                    return Turn.Err("Groq HTTP ${resp.code}")
+                }
                 val msg = JSONObject(raw).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
                 val tc = msg.optJSONArray("tool_calls")
                 if (tc != null && tc.length() > 0) {

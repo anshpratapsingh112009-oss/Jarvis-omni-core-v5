@@ -25,9 +25,21 @@ class VaultManager(context: Context) {
         prefs.edit().putString(KEY_GROQ, groqKey.trim()).putString(KEY_GEMINI, geminiKey.trim()).apply()
     }
 
-    fun getGroqKey(): String = prefs.getString(KEY_GROQ, "") ?: ""
-    fun getGeminiKey(): String = prefs.getString(KEY_GEMINI, "") ?: ""
-    fun hasAnyKey(): Boolean = getGroqKey().isNotBlank() || getGeminiKey().isNotBlank()
+    fun getGroqKeys(): List<String> =
+        (prefs.getString(KEY_GROQ, "") ?: "")
+            .split(Regex("[,\\n;\\s]+"))
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+
+    fun getGeminiKeys(): List<String> =
+        (prefs.getString(KEY_GEMINI, "") ?: "")
+            .split(Regex("[,\\n;\\s]+"))
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+
+    fun getGroqKey(): String = getGroqKeys().firstOrNull() ?: ""
+    fun getGeminiKey(): String = getGeminiKeys().firstOrNull() ?: ""
+    fun hasAnyKey(): Boolean = getGroqKeys().isNotEmpty() || getGeminiKeys().isNotEmpty()
 
     fun setTrustedSosPhone(phone: String) {
         prefs.edit().putString("trusted_sos_phone", phone.trim()).apply()

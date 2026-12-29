@@ -21,23 +21,6 @@ class ReflexBrain(context: Context) {
         val lower = input.lowercase()
 
         // 1. Aegis Guard check
-        // Offline hologram explorer (zoom + explode parts)
-        val holo = holoEngine.tryLocal(input)
-        if (holo != null) {
-            hardware.openSandbox(holo.html)
-            return ReflexResult(true, holo.summary)
-        }
-
-        // Offline instant simulators
-        if (lower.contains("simulator") || lower.contains("simulate") || lower.contains("simulation") ||
-            lower.contains("mix karo") || lower.contains("mix kar") || lower.contains("reaction batao")) {
-            val res = simEngine.tryLocal(input, input)
-            if (res != null) {
-                hardware.openSandbox(res.html)
-                return ReflexResult(true, res.summary)
-            }
-        }
-
         val verdict = AegisGuard.inspectCommand(input)
         if (verdict.blocked) {
             return ReflexResult(true, "AEGIS ALERT (${verdict.severity}): ${verdict.reason}")

@@ -67,8 +67,15 @@ class GroqStreamer {
 
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
+                val code = resp.code
                 val err = resp.body?.string().orEmpty()
-                throw RuntimeException("Groq stream HTTP ${resp.code}: ${err.take(200)}")
+                if (code == 400 && tools != null) {
+                    return streamChat(apiKey, model, messages, null, onSentence)
+                }
+                if (code == 400 && model == "llama-3.1-8b-instant") {
+                    return streamChat(apiKey, "llama-3.3-70b-versatile", messages, null, onSentence)
+                }
+                throw RuntimeException("Groq stream HTTP $code: ${err.take(200)}")
             }
             val source = resp.body?.source() ?: throw RuntimeException("Empty stream")
             while (!source.exhausted()) {

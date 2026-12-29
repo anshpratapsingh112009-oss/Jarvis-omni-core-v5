@@ -117,6 +117,7 @@ class HardwareController(private val context: Context) {
     fun openSandbox(html: String = ""): Boolean {
         return try {
             val i = Intent(context, SandboxActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            i.putExtra("fullscreen", true)
             if (html.isNotBlank()) i.putExtra("html", html)
             context.startActivity(i)
             true
