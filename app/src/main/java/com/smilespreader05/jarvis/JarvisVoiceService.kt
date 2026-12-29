@@ -25,6 +25,7 @@ class JarvisVoiceService : Service() {
         const val ACTION_MUTE = "com.smilespreader05.jarvis.ACTION_MUTE"
         const val ACTION_TEXT = "com.smilespreader05.jarvis.ACTION_TEXT"
         const val ACTION_SHUTDOWN = "com.smilespreader05.jarvis.ACTION_SHUTDOWN"
+        const val ACTION_AEGIS_ALERT = "com.smilespreader05.jarvis.ACTION_AEGIS_ALERT"
 
         val logState = MutableStateFlow("STARK OMNI-CORE V5.0 — Voice Engine Ready")
         val modeState = MutableStateFlow("IDLE")
@@ -68,6 +69,12 @@ class JarvisVoiceService : Service() {
             ACTION_STOP -> orchestrator.stopAll()
             ACTION_MUTE -> mutedState.value = orchestrator.toggleMute()
             ACTION_TEXT -> intent?.getStringExtra("text")?.let { orchestrator.processExternalText(it) }
+            ACTION_AEGIS_ALERT -> {
+                val alert = intent?.getStringExtra("alert") ?: "Security alert detected"
+                orchestrator.speakAlert(alert)
+                modeState.value = "ALERT"
+                return START_STICKY
+            }
             ACTION_SHUTDOWN -> {
                 orchestrator.shutdownAll()
                 modeState.value = "IDLE"

@@ -112,4 +112,21 @@ class HardwareController(private val context: Context) {
         val a = ActivityManager.MemoryInfo(); am.getMemoryInfo(a)
         return "RAM Cleaned. Free: ${b.availMem / 1048576}MB -> ${a.availMem / 1048576}MB"
     }
+
+    fun openSandbox(html: String = ""): Boolean {
+        return try {
+            val i = Intent(context, SandboxActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (html.isNotBlank()) i.putExtra("html", html)
+            context.startActivity(i)
+            true
+        } catch (e: Exception) { false }
+    }
+
+    fun openOcr(): Boolean {
+        return try {
+            context.startActivity(Intent(context, OcrActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (e: Exception) { false }
+    }
+
 }

@@ -58,6 +58,16 @@ class ToolExecutor(private val hardware: HardwareController) {
                         ?: return "Accessibility service OFF. Enable in Settings > Accessibility."
                     svc.whatsAppAutoSend(args.optString("contact"), args.optString("message"))
                 }
+                "scan_url" -> {
+                    val url = args.optString("url")
+                    val v = AegisGuard.inspectUrl(url)
+                    if (v.blocked) "AEGIS ${v.severity}: ${v.reason}" else "URL looks safe"
+                }
+                "open_sandbox" -> {
+                    val html = args.optString("html", "")
+                    if (hardware.openSandbox(html)) "Sandbox opened" else "Failed to open sandbox"
+                }
+                "open_ocr" -> if (hardware.openOcr()) "OCR scanner opened" else "Failed to open OCR"
                 else -> "Unknown tool: $name"
             }
         } catch (e: Exception) {

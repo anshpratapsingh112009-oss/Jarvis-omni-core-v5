@@ -37,7 +37,13 @@ object ToolRegistry {
         ToolDef("type_text", "Type text into the currently focused/editable input box.",
             """{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}"""),
         ToolDef("whatsapp_send", "Send a WhatsApp message automatically to a contact name or number.",
-            """{"type":"object","properties":{"contact":{"type":"string"},"message":{"type":"string"}},"required":["contact","message"]}""")
+            """{"type":"object","properties":{"contact":{"type":"string"},"message":{"type":"string"}},"required":["contact","message"]}"""),
+        ToolDef("scan_url", "Scan a URL for phishing or malware risk using Aegis.",
+            """{"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}"""),
+        ToolDef("open_sandbox", "Open in-app HTML/CSS/JS live sandbox preview.",
+            """{"type":"object","properties":{"html":{"type":"string"}}}"""),
+        ToolDef("open_ocr", "Open camera OCR scanner to read text from images.",
+            """{"type":"object","properties":{}}""")
     )
 
     fun toGroqToolsJson(): JSONArray {

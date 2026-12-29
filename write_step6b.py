@@ -1,0 +1,80 @@
+tail = '''
+    private fun isMonitored(pkg: String): Boolean {
+        val p = pkg.lowercase()
+        return p.contains("whatsapp") || p.contains("messaging") || p.contains("mms") ||
+                p.contains("sms") || p.contains("telegram") || p.contains("messenger")
+    }
+
+    private fun analyze(text: String): Pair<Boolean, String> {
+        val lower = text.lowercase()
+        val urlRegex = Regex("""https?://\\S+|www\\.\\S+|\\b[\\w.-]+\\.(?:apk|xyz|top|club|link|site|online)\\b""", RegexOption.IGNORE_CASE)
+        val urls = urlRegex.findAll(text).map { it.value }.toList()
+        val badUrl = urls.firstOrNull { AegisGuard.inspectUrl(it).blocked }
+        val hasApk = lower.contains(".apk") || urls.any { it.lowercase().contains(".apk") }
+        if (badUrl != null) return true to "Phishing/malicious link (${AegisGuard.inspectUrl(badUrl).reason})"
+        if (hasApk) return true to "APK link in message — possible malware"
+        val scamWords = listOf("kyc", "pan card", "bank blocked", "account blocked", "lottery", "prize", "claim", "lucky draw", "free recharge", "loan approved", "urgent")
+        val hasScam = scamWords.any { lower.contains(it) }
+        val urgency = urls.isNotEmpty() || lower.contains("click") || lower.contains("link") || lower.contains("urgent") || lower.contains("update")
+        if (hasScam && urgency) return true to "Fraud keywords detected with link/urgency"
+        if (lower.contains("lottery") || lower.contains("lucky draw") || lower.contains("free recharge")) {
+            return true to "Lottery/recharge scam pattern"
+        }
+        return false to ""
+    }
+
+    private fun ensureChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val ch = NotificationChannel(CH_ID, "JARVIS Aegis Alerts", NotificationManager.IMPORTANCE_HIGH)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+        }
+    }
+
+    private fun postAlertNotification(msg: String) {
+        ensureChannel()
+        val pi = PendingIntent.getActivity(this, 9, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val notif = NotificationCompat.Builder(this, CH_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setContentTitle("JARVIS Aegis Alert")
+            .setContentText(msg)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(msg))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+        try { getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notif) } catch (_: Exception) {}
+    }
+}
+'''
+with open("app/src/main/java/com/smilespreader05/jarvis/JarvisNotificationListener.kt", "a", encoding="utf-8") as f:
+    f.write(tail)
+
+m_path = "app/src/main/AndroidManifest.xml"
+with open(m_path, "r", encoding="utf-8") as f:
+    s = f.read()
+if "JarvisNotificationListener" not in s:
+    block = '''        <service
+            android:name=".JarvisNotificationListener"
+            android:exported="false"
+            android:label="JARVIS Aegis Guardian"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <activity
+            android:name=".SandboxActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".OcrActivity"
+            android:exported="false" />
+
+'''
+    s = s.replace("    </application>", block + "    </application>")
+    with open(m_path, "w", encoding="utf-8") as f:
+        f.write(s)
+    print("manifest updated with Aegis listener + Sandbox + OCR")
+else:
+    print("manifest already updated")

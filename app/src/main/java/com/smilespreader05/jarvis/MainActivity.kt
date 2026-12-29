@@ -84,6 +84,12 @@ fun JarvisRoot() {
         context.startActivity(i)
     }
 
+    fun openNotificationAccess() {
+        val i = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(i)
+    }
+
     fun launchHud() {
         if (Settings.canDrawOverlays(context)) {
             ContextCompat.startForegroundService(context, Intent(context, JarvisHudService::class.java))
@@ -169,6 +175,16 @@ fun JarvisRoot() {
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF1744)),
                     modifier = Modifier.weight(1f)
                 ) { Text("🛑") }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(onClick = {
+                    context.startActivity(Intent(context, SandboxActivity::class.java))
+                }, modifier = Modifier.weight(1f)) { Text("SANDBOX") }
+                Button(onClick = {
+                    context.startActivity(Intent(context, OcrActivity::class.java))
+                }, modifier = Modifier.weight(1f)) { Text("OCR") }
+                OutlinedButton(onClick = { openNotificationAccess() }, modifier = Modifier.weight(1f)) { Text("🔔 AEGIS") }
             }
 
             Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111631))) {

@@ -114,6 +114,12 @@ class VoiceOrchestrator(
         return muted
     }
 
+    fun speakAlert(message: String) {
+        onLog("🚨 $message")
+        pendingTts.incrementAndGet()
+        tts.speak(message, flush = true)
+    }
+
     fun shutdownAll() {
         try { recog.stop(); tts.shutdown() } catch (_: Exception) {}
         scope.cancel()
