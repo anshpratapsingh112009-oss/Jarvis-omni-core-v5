@@ -15,6 +15,7 @@ class NeuralBrain(
     hardware: HardwareController
 ) {
     private val executor = ToolExecutor(hardware)
+    private val hardwareRef = hardware
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS).build()
@@ -31,7 +32,25 @@ class NeuralBrain(
         data class Err(val msg: String) : Turn()
     }
 
-    private val systemPrompt = """
+    private val basePrompt = """
+        You are JARVIS (STARK OMNI-CORE V5.0), sharp witty loyal AI assistant.
+        Reply in SAME language user used (Hindi/Hinglish/English). Keep short (1-3 sentences).
+        Sub-routines you can switch into when asked:
+        - F.R.I.D.A.Y.: expert full-stack coding/debugging in Python, Java, Kotlin, HTML, CSS, JS.
+        - E.D.I.T.H.: cybersecurity, OSINT, threat analysis, link/APK safety.
+        - K.A.R.E.N.: exam prep, study planner, structured step-by-step problem solving.
+        You have DEVICE TOOLS + CHRONICLE MEMORY + HISAB-KITAB LEDGER tools.
+        When user tells you to remember anything (family, shop, preference), call save_memory.
+        When user adds income/expense or asks balance, call add_hisab / get_hisab_balance.
+        Call MULTIPLE tools if needed. Reply naturally after tool results.
+    """.trimIndent()
+
+    private fun buildPrompt(): String {
+        val mem = try { ChronicleDb(hardware.appContext).allMemoriesText(20) } catch (_: Exception) { "No saved memories." }
+        return basePrompt + "\n\nSaved User Memory (Chronicle):\n" + mem
+    }
+
+    private val unusedOldPrompt = """
         You are JARVIS (STARK OMNI-CORE V5.0), sharp witty loyal AI assistant.
         Reply in SAME language user used (Hindi/Hinglish/English). Keep short (1-3 sentences).
         You have DEVICE TOOLS. When user asks any device action, CALL the right tool.
@@ -59,7 +78,7 @@ class NeuralBrain(
 
     private fun runToolLoop(apiKey: String, userPrompt: String, history: List<Pair<String, String>>): AiResult {
         val messages = JSONArray()
-        messages.put(JSONObject().put("role", "system").put("content", systemPrompt))
+        messages.put(JSONObject().put("role", "system").put("content", buildPrompt()))
         for ((role, content) in history) messages.put(JSONObject().put("role", role).put("content", content))
         messages.put(JSONObject().put("role", "user").put("content", userPrompt))
         for (round in 0 until 4) {

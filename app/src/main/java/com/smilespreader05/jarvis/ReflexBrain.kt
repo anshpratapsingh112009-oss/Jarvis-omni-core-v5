@@ -26,6 +26,9 @@ class ReflexBrain(context: Context) {
             return ReflexResult(true, hardware.getNetworkStatus())
         if (matchesAny(lower, "clear ram", "clean ram", "ram clean", "free memory"))
             return ReflexResult(true, hardware.cleanRam())
+        if (lower == "balance" || lower == "hisab" || lower.contains("hisab balance") || lower.contains("kitna paisa") || lower.contains("total balance")) {
+            return ReflexResult(true, ChronicleDb(hardware.appContext).getBalanceSummary())
+        }
 
         return ReflexResult(false)
     }

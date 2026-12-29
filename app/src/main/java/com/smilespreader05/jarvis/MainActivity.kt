@@ -208,6 +208,17 @@ fun JarvisRoot() {
                 }
             }
 
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = {
+                    val msg = BackupExporter(context).exportLedgerCsv(ChronicleDb(context))
+                    JarvisVoiceService.logState.value += "\n$msg"
+                }, modifier = Modifier.weight(1f)) { Text("CSV BACKUP") }
+                OutlinedButton(onClick = {
+                    val msg = BackupExporter(context).exportFullJson(ChronicleDb(context))
+                    JarvisVoiceService.logState.value += "\n$msg"
+                }, modifier = Modifier.weight(1f)) { Text("JSON BACKUP") }
+            }
+
             Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111631))) {
                 Column(Modifier.padding(10.dp)) {
                     Text("Live Log", color = Color(0xFF00E5FF), fontSize = 13.sp)

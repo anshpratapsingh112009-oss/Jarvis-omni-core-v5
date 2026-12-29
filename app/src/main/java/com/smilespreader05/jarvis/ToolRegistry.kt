@@ -43,7 +43,19 @@ object ToolRegistry {
         ToolDef("open_sandbox", "Open in-app HTML/CSS/JS live sandbox preview.",
             """{"type":"object","properties":{"html":{"type":"string"}}}"""),
         ToolDef("open_ocr", "Open camera OCR scanner to read text from images.",
-            """{"type":"object","properties":{}}""")
+            """{"type":"object","properties":{}}"""),
+        ToolDef("save_memory", "Permanently remember a fact/key-value about the user, family, shop, or preference.",
+            """{"type":"object","properties":{"key":{"type":"string"},"value":{"type":"string"}},"required":["key","value"]}"""),
+        ToolDef("recall_memory", "Search or recall saved memories/facts by keyword. Pass empty query to list all.",
+            """{"type":"object","properties":{"query":{"type":"string"}}}"""),
+        ToolDef("forget_memory", "Delete a saved memory by key.",
+            """{"type":"object","properties":{"key":{"type":"string"}},"required":["key"]}"""),
+        ToolDef("add_hisab", "Add an income or expense entry to Dukaan/Hisab-Kitab ledger.",
+            """{"type":"object","properties":{"type":{"type":"string","enum":["income","expense"]},"amount":{"type":"number"},"method":{"type":"string","enum":["cash","upi"]},"note":{"type":"string"}},"required":["type","amount"]}"""),
+        ToolDef("get_hisab_balance", "Get live Hisab-Kitab net balance, total income, expense, cash and UPI breakdown, plus recent entries.",
+            """{"type":"object","properties":{}}"""),
+        ToolDef("export_backup", "Export ledger CSV or full JSON backup to Downloads/JARVIS folder.",
+            """{"type":"object","properties":{"format":{"type":"string","enum":["csv","json"]}},"required":["format"]}""")
     )
 
     fun toGroqToolsJson(): JSONArray {

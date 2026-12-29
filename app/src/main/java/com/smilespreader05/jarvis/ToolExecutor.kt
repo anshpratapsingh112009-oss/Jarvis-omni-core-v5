@@ -3,6 +3,9 @@ package com.smilespreader05.jarvis
 import org.json.JSONObject
 
 class ToolExecutor(private val hardware: HardwareController) {
+    private val chronicle by lazy { ChronicleDb(hardware.appContext) }
+    private val backup by lazy { BackupExporter(hardware.appContext) }
+    fun memoryContext(): android.content.Context = hardware.appContext
 
     fun execute(name: String, argsJson: String): String {
         return try {
@@ -68,6 +71,29 @@ class ToolExecutor(private val hardware: HardwareController) {
                     if (hardware.openSandbox(html)) "Sandbox opened" else "Failed to open sandbox"
                 }
                 "open_ocr" -> if (hardware.openOcr()) "OCR scanner opened" else "Failed to open OCR"
+                "save_memory" -> chronicle.rememberFact(args.optString("key"), args.optString("value"))
+                "recall_memory" -> {
+                    val q = args.optString("query", "").trim()
+                    if (q.isBlank()) chronicle.allMemoriesText(30) else chronicle.searchMemories(q)
+                }
+                "forget_memory" -> chronicle.forgetFact(args.optString("key"))
+                "add_hisab" -> {
+                    val amt = args.optDouble("amount", 0.0)
+                    val type = args.optString("type", "expense")
+                    val method = args.optString("method", "cash")
+                    val note = args.optString("note", "")
+                    chronicle.addLedger(type, amt, method, note)
+                }
+                "get_hisab_balance" -> {
+                    val bal = chronicle.getBalanceSummary()
+                    val recent = chronicle.recentLedger(8)
+                    "$bal\nRecent:\n$recent"
+                }
+                "export_backup" -> {
+                    val fmt = args.optString("format", "csv").lowercase()
+                    if (fmt == "json") backup.exportFullJson(chronicle)
+                    else backup.exportLedgerCsv(chronicle)
+                }
                 else -> "Unknown tool: $name"
             }
         } catch (e: Exception) {

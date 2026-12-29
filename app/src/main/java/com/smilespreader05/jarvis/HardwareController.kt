@@ -10,6 +10,7 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 class HardwareController(private val context: Context) {
+    val appContext: Context get() = context
     private val cam = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
     private var torchId: String? = null
     private var torchOn = false
