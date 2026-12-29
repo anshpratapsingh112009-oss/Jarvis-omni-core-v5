@@ -1,0 +1,31 @@
+{
+  "version": "5.0.1",
+  "notes": "STARK OMNI-CORE V5.0 stable \u2014 all 50 features wired",
+  "skills": [
+    {
+      "trigger": "aaj ka hisab",
+      "tool": "get_hisab_balance",
+      "arg": ""
+    },
+    {
+      "trigger": "ram saaf karo",
+      "tool": "clean_ram",
+      "arg": ""
+    },
+    {
+      "trigger": "battery batao",
+      "tool": "get_battery",
+      "arg": ""
+    },
+    {
+      "trigger": "mausam batao",
+      "tool": "get_weather",
+      "arg": "{\"city\":\"Delhi\"}"
+    },
+    {
+      "trigger": "news sunao",
+      "tool": "get_news",
+      "arg": ""
+    }
+  ]
+}

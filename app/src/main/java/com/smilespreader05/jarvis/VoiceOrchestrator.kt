@@ -22,6 +22,7 @@ class VoiceOrchestrator(
     private val pendingTts = AtomicInteger(0)
     private val history = mutableListOf<Pair<String, String>>()
     private val voiceLock = VoiceLockManager(context.applicationContext)
+    private val batteryAware = BatteryAwareManager(context.applicationContext)
     @Volatile private var liveEnabled = false
     @Volatile private var wakeEnabled = false
     @Volatile private var streamingActive = false
@@ -138,6 +139,9 @@ class VoiceOrchestrator(
         val text = voiceLock.stripPassphrase(original).ifBlank { original }
         if (text.isEmpty()) return
         onLog("🎤 $text")
+        if (batteryAware.isLowPowerMode()) {
+            onLog("🔋 Low battery (${batteryAware.currentBatteryPct()}%) — text/reflex mode advised")
+        }
         val r = reflex.process(text)
         if (r.handled) {
             onLog("⚡ ${r.reply}")

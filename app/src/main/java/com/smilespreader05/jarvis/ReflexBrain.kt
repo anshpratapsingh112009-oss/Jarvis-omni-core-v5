@@ -15,7 +15,26 @@ class ReflexBrain(context: Context) {
 
         val verdict = AegisGuard.inspectCommand(input)
         if (verdict.blocked) return ReflexResult(true, "AEGIS ALERT (${verdict.severity}): ${verdict.reason}")
-        skills.matchSkill(input)?.let { (tool, arg) -> return ReflexResult(true, ToolExecutor(hardware).execute(tool, arg)) }
+        // Voice Lock commands
+        val vlockOn = Regex("""^voice\s*lock\s*on\s+(.+)$""", RegexOption.IGNORE_CASE).find(input)
+        if (vlockOn != null) {
+            return ReflexResult(true, voiceLock.enableWithPassphrase(vlockOn.groupValues[1]))
+        }
+        if (lower == "voice lock off" || lower == "disable voice lock") {
+            return ReflexResult(true, voiceLock.disable())
+        }
+
+        // Dynamic Skills match
+        skills.matchSkill(input)?.let { (tool, arg) ->
+            return ReflexResult(true, ToolExecutor(hardware).execute(tool, arg))
+        }
+
+        if (lower == "list skills" || lower == "show skills") {
+            return ReflexResult(true, skills.listSkills())
+        }
+        if (matchesAny(lower, "low power mode", "battery mode")) {
+            return ReflexResult(true, "Battery ${battery.currentBatteryPct()}% | LowPower=${battery.isLowPowerMode()}")
+        }
         if (verdict.blocked) return ReflexResult(true, "AEGIS ALERT (${verdict.severity}): ${verdict.reason}")
 
         if (matchesAny(lower, "torch on", "flashlight on", "light on", "torch jalao", "batti jalao"))

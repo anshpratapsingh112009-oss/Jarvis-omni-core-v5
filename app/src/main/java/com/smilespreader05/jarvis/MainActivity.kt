@@ -30,9 +30,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+
+fun hasCamPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
 fun hasMicPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -49,6 +53,9 @@ class MainActivity : ComponentActivity() {
 fun JarvisRoot() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var camWaveOn by remember { mutableStateOf(false) }
+    var camTrigger by remember { mutableStateOf<CameraHandWaveTrigger?>(null) }
     val log by JarvisVoiceService.logState.collectAsState()
     val mode by JarvisVoiceService.modeState.collectAsState()
     val muted by JarvisVoiceService.mutedState.collectAsState()
@@ -213,6 +220,37 @@ fun JarvisRoot() {
                         JarvisVoiceService.logState.value += "\n$n"
                     }
                 }, modifier = Modifier.weight(1f)) { Text("NEWS") }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = {
+                    if (camWaveOn) {
+                        camTrigger?.stop()
+                        camTrigger = null
+                        camWaveOn = false
+                        JarvisVoiceService.logState.value += "\n📷 Camera Wave OFF"
+                    } else {
+                        if (!hasCamPermission(context)) {
+                            JarvisVoiceService.logState.value += "\nGrant Camera permission first via OCR button"
+                        } else {
+                            val t = CameraHandWaveTrigger(context) {
+                                sendAction(JarvisVoiceService.ACTION_MIC)
+                                JarvisVoiceService.logState.value += "\n👋 Camera Wave detected — listening"
+                            }
+                            if (t.start(lifecycleOwner)) {
+                                camTrigger = t
+                                camWaveOn = true
+                                JarvisVoiceService.logState.value += "\n📷 Camera Wave ON (front cam)"
+                            }
+                        }
+                    }
+                }, modifier = Modifier.weight(1f)) { Text(if (camWaveOn) "CAM ON ●" else "CAM WAVE") }
+                OutlinedButton(onClick = {
+                    scope.launch(Dispatchers.IO) {
+                        val res = OtaSkillEngine(context).syncPatch()
+                        JarvisVoiceService.logState.value += "\n$res"
+                    }
+                }, modifier = Modifier.weight(1f)) { Text("OTA SYNC") }
             }
 
             Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111631))) {
