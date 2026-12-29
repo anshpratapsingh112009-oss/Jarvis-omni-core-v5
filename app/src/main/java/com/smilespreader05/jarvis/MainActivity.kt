@@ -1,10 +1,19 @@
 package com.smilespreader05.jarvis
 
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
-import android.widget.Toast
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -12,88 +21,147 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
+import androidx.core.content.ContextCompat
+
+fun hasMicPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
 class MainActivity : ComponentActivity() {
-    private lateinit var vault: VaultManager
-    private lateinit var reflex: ReflexBrain
-    private lateinit var neural: NeuralBrain
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        vault = VaultManager(this)
-        reflex = ReflexBrain(this)
-        neural = NeuralBrain(vault, reflex.hardware)
+        setContent { JarvisRoot() }
+    }
+}
 
-        setContent {
-            var groq by remember { mutableStateOf(vault.getGroqKey()) }
-            var gemini by remember { mutableStateOf(vault.getGeminiKey()) }
-            var cmd by remember { mutableStateOf("") }
-            var log by remember { mutableStateOf("JARVIS V5.0 Online. Try: torch on / battery / open whatsapp") }
-            var busy by remember { mutableStateOf(false) }
+@Composable
+fun JarvisRoot() {
+    val context = LocalContext.current
+    val log by JarvisVoiceService.logState.collectAsState()
+    val mode by JarvisVoiceService.modeState.collectAsState()
+    val muted by JarvisVoiceService.mutedState.collectAsState()
+    var textCmd by remember { mutableStateOf("") }
+    var hasMic by remember { mutableStateOf(hasMicPermission(context)) }
 
-            fun run(c: String) {
-                if (c.isBlank() || busy) return
-                log = "> $c\nThinking..."
-                val r = reflex.process(c)
-                if (r.handled) { log = "> $c\n[REFLEX] ${r.reply}"; return }
-                busy = true
-                lifecycleScope.launch {
-                    val res = neural.ask(c)
-                    busy = false
-                    log = when (res) {
-                        is NeuralBrain.AiResult.Success -> "> $c\n[${res.model}] ${res.text}"
-                        is NeuralBrain.AiResult.Error -> "> $c\n[ERROR] ${res.message}"
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        hasMic = result[Manifest.permission.RECORD_AUDIO] == true || hasMicPermission(context)
+    }
+
+    fun ensurePerms(): Boolean {
+        if (hasMicPermission(context)) return true
+        val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        permLauncher.launch(perms.toTypedArray())
+        return false
+    }
+
+    fun sendAction(action: String, extraText: String? = null) {
+        if (!ensurePerms()) return
+        val i = Intent(context, JarvisVoiceService::class.java).setAction(action)
+        if (extraText != null) i.putExtra("text", extraText)
+        ContextCompat.startForegroundService(context, i)
+    }
+
+    val fallbackLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val text = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!text.isNullOrBlank()) sendAction(JarvisVoiceService.ACTION_TEXT, text)
+    }
+
+    fun onMicPress() {
+        if (!ensurePerms()) return
+        if (SpeechRecognizer.isRecognitionAvailable(context)) {
+            sendAction(JarvisVoiceService.ACTION_MIC)
+        } else {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to JARVIS")
+            }
+            fallbackLauncher.launch(intent)
+        }
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(
+        background = Color(0xFF0A0E27), surface = Color(0xFF111631),
+        primary = Color(0xFF00E5FF), onBackground = Color(0xFFE0F7FA), onSurface = Color(0xFFE0F7FA)
+    )) {cat << 'EOF' >> app/src/main/java/com/smilespreader05/jarvis/MainActivity.kt
+
+        Column(
+            modifier = Modifier.fillMaxSize().background(Color(0xFF0A0E27))
+                .systemBarsPadding().padding(12.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("STARK OMNI-CORE V5.0", color = Color(0xFF00E5FF), fontSize = 20.sp, modifier = Modifier.weight(1f))
+                Text("● $mode", color = Color(0xFF80DEEA), fontSize = 13.sp)
+            }
+            Text(if (hasMic) "Mic permission OK" else "Mic permission needed for voice", color = Color(0xFF607D8B), fontSize = 11.sp)
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(onClick = { onMicPress() }, modifier = Modifier.weight(1f)) { Text("🎤 MIC") }
+                Button(
+                    onClick = { sendAction(if (mode == "LIVE") JarvisVoiceService.ACTION_STOP else JarvisVoiceService.ACTION_LIVE) },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = if (mode == "LIVE") Color(0xFF00C853) else Color(0xFF1565C0))
+                ) { Text(if (mode == "LIVE") "LIVE ●" else "LIVE") }
+                Button(
+                    onClick = { sendAction(if (mode == "WAKE") JarvisVoiceService.ACTION_STOP else JarvisVoiceService.ACTION_WAKE) },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = if (mode == "WAKE") Color(0xFFFFAB00) else Color(0xFF455A64))
+                ) { Text(if (mode == "WAKE") "WAKE ●" else "WAKE") }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = { sendAction(JarvisVoiceService.ACTION_MUTE) }, modifier = Modifier.weight(1f)) {
+                    Text(if (muted) "🔇 Muted" else "🔊 Sound")
+                }
+                OutlinedButton(onClick = { sendAction(JarvisVoiceService.ACTION_STOP) }, modifier = Modifier.weight(1f)) {
+                    Text("⏹ STOP")
+                }
+                Button(
+                    onClick = {
+                        context.stopService(Intent(context, JarvisVoiceService::class.java))
+                        JarvisVoiceService.resetStates()
+                        JarvisVoiceService.logState.value = "System shut down."
+                        (context as? Activity)?.finishAffinity()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF1744)),
+                    modifier = Modifier.weight(1f)
+                ) { Text("🛑 EXIT") }
+            }
+
+            Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111631))) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Text Console", color = Color(0xFF00E5FF), fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = textCmd,
+                            onValueChange = { textCmd = it },
+                            label = { Text("batti jalao / battery / ask AI...") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                        Button(onClick = {
+                            if (textCmd.isNotBlank()) {
+                                sendAction(JarvisVoiceService.ACTION_TEXT, textCmd)
+                                textCmd = ""
+                            }
+                        }) { Text("SEND") }
                     }
                 }
             }
 
-            MaterialTheme(colorScheme = darkColorScheme(
-                background = Color(0xFF0A0E27), surface = Color(0xFF111631),
-                primary = Color(0xFF00E5FF), onBackground = Color(0xFFE0F7FA), onSurface = Color(0xFFE0F7FA)
-            )) {
-                Column(
-                    Modifier.fillMaxSize().background(Color(0xFF0A0E27))
-                        .systemBarsPadding().padding(16.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text("STARK OMNI-CORE V5.0", color = Color(0xFF00E5FF), fontSize = 22.sp)
-                    Text("Tool Calling + Reflex Active", color = Color(0xFF80DEEA), fontSize = 12.sp)
-
-                    Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111631))) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Encrypted API Vault", color = Color(0xFF00E5FF))
-                            OutlinedTextField(groq, { groq = it }, label = { Text("Groq API Key") },
-                                visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(), singleLine = true)
-                            OutlinedTextField(gemini, { gemini = it }, label = { Text("Gemini API Key") },
-                                visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(), singleLine = true)
-                            Button(onClick = {
-                                vault.saveApiKeys(groq, gemini)
-                                Toast.makeText(this@MainActivity, "Vault Saved", Toast.LENGTH_SHORT).show()
-                                log = "Keys saved securely."
-                            }, modifier = Modifier.fillMaxWidth()) { Text("SAVE KEYS") }
-                        }
-                    }
-
-                    Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111631))) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Console (Reflex + AI Tool Calling)", color = Color(0xFF00E5FF))
-                            OutlinedTextField(cmd, { cmd = it }, label = { Text("batti jalao / battery / open whatsapp...") }, modifier = Modifier.fillMaxWidth())
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { run(cmd) }, modifier = Modifier.weight(1f)) { Text(if (busy) "..." else "RUN") }
-                                OutlinedButton(onClick = { run("torch on") }) { Text("Torch ON") }
-                                OutlinedButton(onClick = { run("battery") }) { Text("Battery") }
-                            }
-                            Text(log, color = Color(0xFFB2EBF2), fontSize = 13.sp)
-                        }
-                    }
+            Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111631))) {
+                Column(Modifier.padding(10.dp)) {
+                    Text("Live Log", color = Color(0xFF00E5FF), fontSize = 13.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text(log, color = Color(0xFFB2EBF2), fontSize = 12.sp)
                 }
             }
         }
