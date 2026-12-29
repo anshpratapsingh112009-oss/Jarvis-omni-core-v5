@@ -26,6 +26,25 @@ class ReflexBrain(context: Context) {
             return ReflexResult(true, "AEGIS ALERT (${verdict.severity}): ${verdict.reason}")
         }
 
+        // Instant 0ms offline Hologram / Simulator for known topics
+        if (lower.contains("hologram") || lower.contains("simulat") ||
+            lower.contains("mix karo") || lower.contains("mix kar") ||
+            lower.contains("reaction") || lower.contains("lung") ||
+            lower.contains("engine") || lower.contains("heart") ||
+            lower.contains("gear")
+        ) {
+            val holo = holoEngine.tryLocal(input)
+            if (holo != null) {
+                hardware.openSandbox(holo.html)
+                return ReflexResult(true, holo.summary)
+            }
+            val sim = simEngine.tryLocal(input, input)
+            if (sim != null) {
+                hardware.openSandbox(sim.html)
+                return ReflexResult(true, sim.summary)
+            }
+        }
+
         // 2. Voice Lock commands
         val vlockOn = Regex("""^voice\s*lock\s*on\s+(.+)$""", RegexOption.IGNORE_CASE).find(input)
         if (vlockOn != null) {

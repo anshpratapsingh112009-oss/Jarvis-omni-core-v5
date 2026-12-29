@@ -21,6 +21,7 @@ object SmartRouter {
 
     private val cooldownUntil = ConcurrentHashMap<String, Long>()
     private val modelCache = ConcurrentHashMap<String, List<String>>()
+    private val geminiModelCache = ConcurrentHashMap<String, List<String>>()
     private val rr = AtomicInteger(0)
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -212,7 +213,7 @@ object SmartRouter {
         history: List<Pair<String, String>>,
         prompt: String
     ): String {
-        val models = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash")
+        val models = pickGeminiModels(apiKey)
         var lastErr = "Gemini failed"
         for (m in models) {
             try {
