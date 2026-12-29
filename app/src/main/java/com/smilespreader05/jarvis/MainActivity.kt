@@ -23,23 +23,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-
-fun hasCamPermission(context: Context): Boolean =
-    ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+import androidx.lifecycle.LifecycleOwner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 fun hasMicPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+fun hasCamPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,17 +51,18 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun JarvisRoot() {
     val context = LocalContext.current
+    val lifecycleOwner = context as? LifecycleOwner
     val scope = rememberCoroutineScope()
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var camWaveOn by remember { mutableStateOf(false) }
-    var camTrigger by remember { mutableStateOf<CameraHandWaveTrigger?>(null) }
     val log by JarvisVoiceService.logState.collectAsState()
-    var showVault by remember { mutableStateOf(false) }
     val mode by JarvisVoiceService.modeState.collectAsState()
     val muted by JarvisVoiceService.mutedState.collectAsState()
+
     var textCmd by remember { mutableStateOf("") }
     var hasMic by remember { mutableStateOf(hasMicPermission(context)) }
     var hasOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    var showVault by remember { mutableStateOf(false) }
+    var camWaveOn by remember { mutableStateOf(false) }
+    var camTrigger by remember { mutableStateOf<CameraHandWaveTrigger?>(null) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         hasMic = result[Manifest.permission.RECORD_AUDIO] == true || hasMicPermission(context)
@@ -78,7 +78,6 @@ fun JarvisRoot() {
     val overlayLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         hasOverlay = Settings.canDrawOverlays(context)
         if (hasOverlay) {
-            // Small delay to let system settle permission
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                 try {
                     ContextCompat.startForegroundService(context, Intent(context, JarvisHudService::class.java))
@@ -102,19 +101,27 @@ fun JarvisRoot() {
         if (!ensurePerms()) return
         val i = Intent(context, JarvisVoiceService::class.java).setAction(action)
         if (extraText != null) i.putExtra("text", extraText)
-        ContextCompat.startForegroundService(context, i)
-    }
-
-    fun openAccessibilitySettings() {
-        val i = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(i)
+        try { ContextCompat.startForegroundService(context, i) } catch (e: Exception) {
+            JarvisVoiceService.logState.value += "\nService start error: ${e.message}"
+        }
     }
 
     fun openNotificationAccess() {
-        val i = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(i)
+        try {
+            val i = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(i)
+        } catch (e: Exception) {
+            JarvisVoiceService.logState.value += "\nSettings error: ${e.message}"
+        }
+    }
+
+    fun openAccessibilitySettings() {
+        try {
+            val i = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(i)
+        } catch (e: Exception) {
+            JarvisVoiceService.logState.value += "\nSettings error: ${e.message}"
+        }
     }
 
     fun launchHud() {
@@ -146,7 +153,9 @@ fun JarvisRoot() {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
                 putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to JARVIS")
             }
-            fallbackLauncher.launch(intent)
+            try { fallbackLauncher.launch(intent) } catch (e: Exception) {
+                JarvisVoiceService.logState.value += "\nSpeech unavailable: ${e.message}"
+            }
         }
     }
 
@@ -163,15 +172,18 @@ fun JarvisRoot() {
                 Text("STARK OMNI-CORE V5.0", color = Color(0xFF00E5FF), fontSize = 20.sp, modifier = Modifier.weight(1f))
                 Text("● $mode", color = Color(0xFF80DEEA), fontSize = 13.sp)
             }
-            Text(if (hasMic) "Mic permission OK" else "Mic permission needed for voice", color = Color(0xFF607D8B), fontSize = 11.sp)
+            Text(
+                if (hasMic) "Mic permission OK" else "Mic permission needed for voice",
+                color = Color(0xFF607D8B), fontSize = 11.sp
+            )
+
             Button(
                 onClick = { showVault = true },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00838F))
             ) { Text("🔑 SET API KEYS (GROQ / GEMINI)") }
 
-
-
+            // Row 1: Voice modes
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = { onMicPress() }, modifier = Modifier.weight(1f)) { Text("🎤 MIC") }
                 Button(
@@ -186,24 +198,28 @@ fun JarvisRoot() {
                 ) { Text(if (mode == "WAKE") "WAKE ●" else "WAKE") }
             }
 
+            // Row 2: Controls & HUD
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = { sendAction(JarvisVoiceService.ACTION_MUTE) }, modifier = Modifier.weight(1f)) {
                     Text(if (muted) "🔇" else "🔊")
                 }
-                OutlinedButton(
-                    onClick = { openAccessibilitySettings() },
-                    modifier = Modifier.weight(1f)
-                ) { Text("♿ AUTO") }
+                OutlinedButton(onClick = { openAccessibilitySettings() }, modifier = Modifier.weight(1f)) { Text("♿ AUTO") }
                 Button(
                     onClick = { launchHud() },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6A1B9A)),
                     modifier = Modifier.weight(1f)
                 ) { Text("HUD") }
                 OutlinedButton(onClick = { sendAction(JarvisVoiceService.ACTION_STOP) }, modifier = Modifier.weight(1f)) {
-                    Text("⏹ STOP")
+                    Text("⏹")
                 }
                 Button(
                     onClick = {
+                        try {
+                            if (camWaveOn) {
+                                camTrigger?.stop(); camTrigger = null; camWaveOn = false
+                                JarvisVoiceService.logState.value += "\n📷 Camera Wave OFF"
+                            }
+                        } catch (_: Exception) {}
                         context.stopService(Intent(context, JarvisVoiceService::class.java))
                         context.stopService(Intent(context, JarvisHudService::class.java))
                         JarvisVoiceService.resetStates()
@@ -215,6 +231,7 @@ fun JarvisRoot() {
                 ) { Text("🛑") }
             }
 
+            // Row 3: Sandbox, OCR, Termux, Aegis
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = {
                     context.startActivity(Intent(context, SandboxActivity::class.java))
@@ -229,6 +246,7 @@ fun JarvisRoot() {
                 OutlinedButton(onClick = { openNotificationAccess() }, modifier = Modifier.weight(1f)) { Text("🔔 AEGIS") }
             }
 
+            // Row 4: SOS, Weather, News
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = {
                     val phone = VaultManager(context).getTrustedSosPhone()
@@ -249,6 +267,7 @@ fun JarvisRoot() {
                 }, modifier = Modifier.weight(1f)) { Text("NEWS") }
             }
 
+            // Row 5: CAM WAVE, OTA SYNC
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = {
                     if (camWaveOn) {
@@ -259,7 +278,7 @@ fun JarvisRoot() {
                     } else {
                         if (!hasCamPermission(context)) {
                             camPermLauncher.launch(Manifest.permission.CAMERA)
-                        } else {
+                        } else if (lifecycleOwner != null) {
                             val t = CameraHandWaveTrigger(context) {
                                 sendAction(JarvisVoiceService.ACTION_MIC)
                                 JarvisVoiceService.logState.value += "\n👋 Camera Wave detected — listening"
@@ -280,6 +299,7 @@ fun JarvisRoot() {
                 }, modifier = Modifier.weight(1f)) { Text("OTA SYNC") }
             }
 
+            // Text Console
             Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111631))) {
                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Text Console", color = Color(0xFF00E5FF), fontSize = 13.sp)
@@ -287,7 +307,7 @@ fun JarvisRoot() {
                         OutlinedTextField(
                             value = textCmd,
                             onValueChange = { textCmd = it },
-                            label = { Text("batti jalao / battery / ask AI...") },
+                            label = { Text("batti jalao / lung hologram / mix HCl+NaOH...") },
                             modifier = Modifier.weight(1f),
                             singleLine = true
                         )
@@ -301,6 +321,7 @@ fun JarvisRoot() {
                 }
             }
 
+            // Row 6: Backup
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = {
                     val msg = BackupExporter(context).exportLedgerCsv(ChronicleDb(context))
@@ -312,23 +333,19 @@ fun JarvisRoot() {
                 }, modifier = Modifier.weight(1f)) { Text("JSON BACKUP") }
             }
 
+            if (showVault) {
+                VaultDialog(
+                    onDismiss = { showVault = false },
+                    onSaved = { msg -> JarvisVoiceService.logState.value += "\n$msg" }
+                )
+            }
+
+            // Live Log
             Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111631))) {
                 Column(Modifier.padding(10.dp)) {
                     Text("Live Log", color = Color(0xFF00E5FF), fontSize = 13.sp)
                     Spacer(Modifier.height(6.dp))
                     Text(log, color = Color(0xFFB2EBF2), fontSize = 12.sp)
-                    }
-                }
-                    if (showVault) {
-                        VaultDialog(
-                            onDismiss = { showVault = false },
-                            onSaved = { msg -> JarvisVoiceService.logState.value += "\n$msg" }
-                        )
-                    }
-            }
-        }
-    }
-}
                 }
             }
         }
