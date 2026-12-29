@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.activity.ComponentActivity
@@ -68,6 +70,22 @@ fun JarvisRoot() {
         ContextCompat.startForegroundService(context, i)
     }
 
+    var hasOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    val overlayLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        hasOverlay = Settings.canDrawOverlays(context)
+        if (hasOverlay) {
+            ContextCompat.startForegroundService(context, Intent(context, JarvisHudService::class.java))
+        }
+    }
+    fun launchHud() {
+        if (Settings.canDrawOverlays(context)) {
+            ContextCompat.startForegroundService(context, Intent(context, JarvisHudService::class.java))
+        } else {
+            val i = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+            overlayLauncher.launch(i)
+        }
+    }
+
     val fallbackLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val text = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!text.isNullOrBlank()) sendAction(JarvisVoiceService.ACTION_TEXT, text)
@@ -121,6 +139,11 @@ fun JarvisRoot() {
                 OutlinedButton(onClick = { sendAction(JarvisVoiceService.ACTION_MUTE) }, modifier = Modifier.weight(1f)) {
                     Text(if (muted) "🔇 Muted" else "🔊 Sound")
                 }
+                Button(
+                    onClick = { launchHud() },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6A1B9A)),
+                    modifier = Modifier.weight(1f)
+                ) { Text("HUD") }
                 OutlinedButton(onClick = { sendAction(JarvisVoiceService.ACTION_STOP) }, modifier = Modifier.weight(1f)) {
                     Text("⏹ STOP")
                 }
