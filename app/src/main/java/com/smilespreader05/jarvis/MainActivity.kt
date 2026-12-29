@@ -5,8 +5,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
@@ -50,9 +50,17 @@ fun JarvisRoot() {
     val muted by JarvisVoiceService.mutedState.collectAsState()
     var textCmd by remember { mutableStateOf("") }
     var hasMic by remember { mutableStateOf(hasMicPermission(context)) }
+    var hasOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         hasMic = result[Manifest.permission.RECORD_AUDIO] == true || hasMicPermission(context)
+    }
+
+    val overlayLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        hasOverlay = Settings.canDrawOverlays(context)
+        if (hasOverlay) {
+            ContextCompat.startForegroundService(context, Intent(context, JarvisHudService::class.java))
+        }
     }
 
     fun ensurePerms(): Boolean {
@@ -70,16 +78,10 @@ fun JarvisRoot() {
         ContextCompat.startForegroundService(context, i)
     }
 
-    var hasOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
-    val overlayLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        hasOverlay = Settings.canDrawOverlays(context)
-        if (hasOverlay) {
-            ContextCompat.startForegroundService(context, Intent(context, JarvisHudService::class.java))
-        }
-    }
     fun launchHud() {
         if (Settings.canDrawOverlays(context)) {
             ContextCompat.startForegroundService(context, Intent(context, JarvisHudService::class.java))
+            JarvisVoiceService.logState.value += "\nHUD Starting..."
         } else {
             val i = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
             overlayLauncher.launch(i)
@@ -108,8 +110,7 @@ fun JarvisRoot() {
     MaterialTheme(colorScheme = darkColorScheme(
         background = Color(0xFF0A0E27), surface = Color(0xFF111631),
         primary = Color(0xFF00E5FF), onBackground = Color(0xFFE0F7FA), onSurface = Color(0xFFE0F7FA)
-    )) {cat << 'EOF' >> app/src/main/java/com/smilespreader05/jarvis/MainActivity.kt
-
+    )) {
         Column(
             modifier = Modifier.fillMaxSize().background(Color(0xFF0A0E27))
                 .systemBarsPadding().padding(12.dp).verticalScroll(rememberScrollState()),
@@ -137,7 +138,7 @@ fun JarvisRoot() {
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = { sendAction(JarvisVoiceService.ACTION_MUTE) }, modifier = Modifier.weight(1f)) {
-                    Text(if (muted) "🔇 Muted" else "🔊 Sound")
+                    Text(if (muted) "🔇" else "🔊")
                 }
                 Button(
                     onClick = { launchHud() },
@@ -150,13 +151,14 @@ fun JarvisRoot() {
                 Button(
                     onClick = {
                         context.stopService(Intent(context, JarvisVoiceService::class.java))
+                        context.stopService(Intent(context, JarvisHudService::class.java))
                         JarvisVoiceService.resetStates()
                         JarvisVoiceService.logState.value = "System shut down."
                         (context as? Activity)?.finishAffinity()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF1744)),
                     modifier = Modifier.weight(1f)
-                ) { Text("🛑 EXIT") }
+                ) { Text("🛑") }
             }
 
             Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111631))) {

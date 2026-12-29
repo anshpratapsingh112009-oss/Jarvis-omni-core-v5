@@ -11,7 +11,6 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class VoiceOrchestrator(
     context: Context,
-    private val vault: VaultManager,
     private val reflex: ReflexBrain,
     private val neural: NeuralBrain,
     private val streamer: NeuralStreamer,
@@ -119,7 +118,6 @@ class VoiceOrchestrator(
         try { recog.stop(); tts.shutdown() } catch (_: Exception) {}
         scope.cancel()
     }
-cat << 'EOF' >> app/src/main/java/com/smilespreader05/jarvis/VoiceOrchestrator.kt
 
     private fun handleCommand(raw: String) {
         val text = raw.trim()

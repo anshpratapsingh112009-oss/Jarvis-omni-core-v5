@@ -8,7 +8,7 @@ import android.speech.tts.UtteranceProgressListener
 import java.util.Collections
 import java.util.Locale
 
-class TtsEngine(context: Context) {
+class TtsEngine(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private var tts: TextToSpeech? = null
     private var ready = false
