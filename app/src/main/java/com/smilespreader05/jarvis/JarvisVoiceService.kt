@@ -45,7 +45,7 @@ class JarvisVoiceService : Service() {
         val reflex = ReflexBrain(this)
         val neural = NeuralBrain(vault, reflex.hardware)
         val streamer = NeuralStreamer(vault, ToolExecutor(reflex.hardware))
-        orchestrator = VoiceOrchestrator(this, vault, reflex, neural, streamer) { msg ->
+        orchestrator = VoiceOrchestrator(this, reflex, neural, streamer) { msg ->
             val prev = logState.value
             logState.value = (if (prev.isBlank()) msg else "$prev\n$msg").takeLast(1500)
             modeState.value = orchestrator.modeLabel()
@@ -106,7 +106,9 @@ class JarvisVoiceService : Service() {
     }
 
     private fun buildNotification(): Notification {
-        val openPi = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val openPi = PendingIntent.getActivity(
+            this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+        )
         val stopIntent = Intent(this, JarvisVoiceService::class.java).setAction(ACTION_SHUTDOWN)
         val stopPi = PendingIntent.getService(this, 2, stopIntent, PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
