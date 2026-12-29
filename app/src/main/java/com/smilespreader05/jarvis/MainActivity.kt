@@ -23,6 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,6 +48,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun JarvisRoot() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val log by JarvisVoiceService.logState.collectAsState()
     val mode by JarvisVoiceService.modeState.collectAsState()
     val muted by JarvisVoiceService.mutedState.collectAsState()
@@ -185,6 +189,26 @@ fun JarvisRoot() {
                     context.startActivity(Intent(context, OcrActivity::class.java))
                 }, modifier = Modifier.weight(1f)) { Text("OCR") }
                 OutlinedButton(onClick = { openNotificationAccess() }, modifier = Modifier.weight(1f)) { Text("🔔 AEGIS") }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(onClick = {
+                    val phone = VaultManager(context).getTrustedSosPhone()
+                    val msg = SosManager(context).triggerSos(phone, "JARVIS SOS: Emergency assistance needed.")
+                    JarvisVoiceService.logState.value += "\n$msg"
+                }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF1744)), modifier = Modifier.weight(1f)) { Text("SOS") }
+                OutlinedButton(onClick = {
+                    scope.launch(Dispatchers.IO) {
+                        val w = WebBriefing().getWeather("Delhi")
+                        JarvisVoiceService.logState.value += "\n$w"
+                    }
+                }, modifier = Modifier.weight(1f)) { Text("WTHR") }
+                OutlinedButton(onClick = {
+                    scope.launch(Dispatchers.IO) {
+                        val n = WebBriefing().getNewsHeadlines()
+                        JarvisVoiceService.logState.value += "\n$n"
+                    }
+                }, modifier = Modifier.weight(1f)) { Text("NEWS") }
             }
 
             Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111631))) {

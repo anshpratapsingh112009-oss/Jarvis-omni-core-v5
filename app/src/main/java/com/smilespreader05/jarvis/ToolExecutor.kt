@@ -5,6 +5,9 @@ import org.json.JSONObject
 class ToolExecutor(private val hardware: HardwareController) {
     private val chronicle by lazy { ChronicleDb(hardware.appContext) }
     private val backup by lazy { BackupExporter(hardware.appContext) }
+    private val sos by lazy { SosManager(hardware.appContext) }
+    private val briefing by lazy { WebBriefing() }
+    private val fileHelper by lazy { FileManagerHelper(hardware.appContext) }
     fun memoryContext(): android.content.Context = hardware.appContext
 
     fun execute(name: String, argsJson: String): String {
@@ -94,6 +97,25 @@ class ToolExecutor(private val hardware: HardwareController) {
                     if (fmt == "json") backup.exportFullJson(chronicle)
                     else backup.exportLedgerCsv(chronicle)
                 }
+                "set_sos_phone" -> {
+                    VaultManager(hardware.appContext).setTrustedSosPhone(args.optString("phone"))
+                    "SOS contact saved"
+                }
+                "sos_emergency" -> {
+                    val phone = VaultManager(hardware.appContext).getTrustedSosPhone()
+                    val msg = args.optString("message", "JARVIS SOS: Emergency assistance needed.")
+                    sos.triggerSos(phone, msg)
+                }
+                "schedule_routine" -> {
+                    val msg = args.optString("message", "JARVIS Reminder")
+                    val delay = args.optLong("delay_seconds", 10L)
+                    val interval = args.optLong("interval_minutes", 0L)
+                    RoutineScheduler.schedule(hardware.appContext, delay, interval, msg)
+                }
+                "get_weather" -> briefing.getWeather(args.optString("city", "Delhi"))
+                "get_news" -> briefing.getNewsHeadlines()
+                "list_downloads" -> fileHelper.listDownloads()
+                "read_download_file" -> fileHelper.readDownloadsFile(args.optString("name"))
                 else -> "Unknown tool: $name"
             }
         } catch (e: Exception) {

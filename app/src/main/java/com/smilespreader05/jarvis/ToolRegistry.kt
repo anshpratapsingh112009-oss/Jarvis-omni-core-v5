@@ -55,7 +55,21 @@ object ToolRegistry {
         ToolDef("get_hisab_balance", "Get live Hisab-Kitab net balance, total income, expense, cash and UPI breakdown, plus recent entries.",
             """{"type":"object","properties":{}}"""),
         ToolDef("export_backup", "Export ledger CSV or full JSON backup to Downloads/JARVIS folder.",
-            """{"type":"object","properties":{"format":{"type":"string","enum":["csv","json"]}},"required":["format"]}""")
+            """{"type":"object","properties":{"format":{"type":"string","enum":["csv","json"]}},"required":["format"]}"""),
+        ToolDef("set_sos_phone", "Save trusted emergency contact number for SOS.",
+            """{"type":"object","properties":{"phone":{"type":"string"}},"required":["phone"]}"""),
+        ToolDef("sos_emergency", "Trigger Emergency SOS: send SMS and call trusted contact.",
+            """{"type":"object","properties":{"message":{"type":"string"}}}"""),
+        ToolDef("schedule_routine", "Schedule a one-time or repeating JARVIS reminder/routine.",
+            """{"type":"object","properties":{"delay_seconds":{"type":"number"},"interval_minutes":{"type":"number"},"message":{"type":"string"}},"required":["message"]}"""),
+        ToolDef("get_weather", "Get current weather for a city using wttr.in.",
+            """{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}"""),
+        ToolDef("get_news", "Get top 5 India news headlines.",
+            """{"type":"object","properties":{}}"""),
+        ToolDef("list_downloads", "List recent files in Downloads folder.",
+            """{"type":"object","properties":{}}"""),
+        ToolDef("read_download_file", "Read text content of a file in Downloads by name.",
+            """{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}""")
     )
 
     fun toGroqToolsJson(): JSONArray {

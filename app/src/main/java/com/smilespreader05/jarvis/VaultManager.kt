@@ -29,6 +29,12 @@ class VaultManager(context: Context) {
     fun getGeminiKey(): String = prefs.getString(KEY_GEMINI, "") ?: ""
     fun hasAnyKey(): Boolean = getGroqKey().isNotBlank() || getGeminiKey().isNotBlank()
 
+    fun setTrustedSosPhone(phone: String) {
+        prefs.edit().putString("trusted_sos_phone", phone.trim()).apply()
+    }
+
+    fun getTrustedSosPhone(): String = prefs.getString("trusted_sos_phone", "") ?: ""
+
     companion object {
         private const val KEY_GROQ = "groq_api_key"
         private const val KEY_GEMINI = "gemini_api_key"
