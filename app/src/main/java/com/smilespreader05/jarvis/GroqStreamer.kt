@@ -14,7 +14,7 @@ class GroqStreamer {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS).build()
+        .readTimeout(65, TimeUnit.SECONDS).build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     private fun extractSentences(buffer: StringBuilder, final: Boolean): List<String> {
@@ -58,8 +58,7 @@ class GroqStreamer {
         val req = Request.Builder()
             .url("https://api.groq.com/openai/v1/chat/completions")
             .header("Authorization", "Bearer $apiKey")
-            .post(bodyObj.toString().toRequestBody(jsonType))
-            .build()
+            .post(bodyObj.toString().toRequestBody(jsonType)).build()
 
         val fullText = StringBuilder()
         val buffer = StringBuilder()
@@ -67,15 +66,8 @@ class GroqStreamer {
 
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
-                val code = resp.code
                 val err = resp.body?.string().orEmpty()
-                if (code == 400 && tools != null) {
-                    return streamChat(apiKey, model, messages, null, onSentence)
-                }
-                if (code == 400 && model == "llama-3.1-8b-instant") {
-                    return streamChat(apiKey, "llama-3.3-70b-versatile", messages, null, onSentence)
-                }
-                throw RuntimeException("Groq stream HTTP $code: ${err.take(200)}")
+                throw RuntimeException("Groq stream HTTP ${resp.code}: ${err.take(200)}")
             }
             val source = resp.body?.source() ?: throw RuntimeException("Empty stream")
             while (!source.exhausted()) {
@@ -98,7 +90,9 @@ class GroqStreamer {
                     for (i in 0 until tc.length()) {
                         val item = tc.getJSONObject(i)
                         val idx = item.optInt("index", 0)
-                        val acc = toolCalls.getOrPut(idx) { JSONObject().put("id", "").put("name", "").put("args", "") }
+                        val acc = toolCalls.getOrPut(idx) {
+                            JSONObject().put("id", "").put("name", "").put("args", "")
+                        }
                         val idPart = item.optString("id", "")
                         if (idPart.isNotEmpty()) acc.put("id", idPart)
                         val fn = item.optJSONObject("function")

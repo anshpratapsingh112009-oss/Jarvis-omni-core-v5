@@ -200,32 +200,15 @@ crumb();requestAnimationFrame(draw);
             - Return ONLY raw JSON, no markdown fences, no extra text.
         """.trimIndent()
         return try {
-            val body = JSONObject()
-                .put("model", "llama-3.3-70b-versatile")
-                .put("temperature", 0.2)
-                .put("max_tokens", 2400)
-                .put("messages", JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", "You output only valid raw JSON, no markdown."))
-                    .put(JSONObject().put("role", "user").put("content", prompt)))
-            val req = Request.Builder()
-                .url("https://api.groq.com/openai/v1/chat/completions")
-                .header("Authorization", "Bearer $key")
-                .post(body.toString().toRequestBody(jsonType)).build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    return Result(buildHtml("Fallback", Blueprints.lung()), "LLM hologram HTTP ${resp.code}; showing lung instead.", false)
-                }
-                val raw = JSONObject(resp.body?.string().orEmpty())
-                    .getJSONArray("choices").getJSONObject(0)
-                    .getJSONObject("message").getString("content")
-                val json = cleanJson(raw)
-                val obj = try { JSONObject(json) } catch (_: Exception) { null }
-                if (obj == null || !obj.has("root") || obj.optJSONArray("root")?.length() == 0) {
-                    return Result(buildHtml("Fallback", Blueprints.lung()), "LLM JSON invalid; showing lung instead.", false)
-                }
-                val title = obj.optString("title", topic)
-                Result(buildHtml(title, json), "HOLOGRAM: $title — tap parts to zoom inside, use EXPLODE.", true)
+            val sys = "You output only valid raw JSON, no markdown."
+            val raw = SmartRouter.completeRaw(vault, sys, prompt, maxTokens = 2400)
+            val json = cleanJson(raw)
+            val obj = try { JSONObject(json) } catch (_: Exception) { null }
+            if (obj == null || !obj.has("root") || obj.optJSONArray("root")?.length() == 0) {
+                return Result(buildHtml("Fallback", Blueprints.lung()), "LLM JSON invalid; showing lung instead.", false)
             }
+            val title = obj.optString("title", topic)
+            Result(buildHtml(title, json), "HOLOGRAM: $title — tap parts to zoom inside, use EXPLODE.", true)
         } catch (e: Exception) {
             Result(buildHtml("Fallback", Blueprints.lung()), "Hologram error: ${e.message}", false)
         }
