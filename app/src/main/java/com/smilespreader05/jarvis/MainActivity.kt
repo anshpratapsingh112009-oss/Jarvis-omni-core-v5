@@ -71,11 +71,15 @@ fun JarvisRoot() {
     val overlayLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         hasOverlay = Settings.canDrawOverlays(context)
         if (hasOverlay) {
-            try {
-                ContextCompat.startForegroundService(context, Intent(context, JarvisHudService::class.java))
-            } catch (e: Exception) {
-                JarvisVoiceService.logState.value += "\nHUD start failed: ${e.message}"
-            }
+            // Small delay to let system settle permission
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                try {
+                    ContextCompat.startForegroundService(context, Intent(context, JarvisHudService::class.java))
+                    JarvisVoiceService.logState.value += "\nHUD Starting..."
+                } catch (e: Exception) {
+                    JarvisVoiceService.logState.value += "\nHUD start failed: ${e.message}"
+                }
+            }, 300)
         }
     }
 

@@ -78,7 +78,7 @@ class JarvisHudService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val otaEngine by lazy { OtaSkillEngine(this) }
-    private val hudOwner = HudLifecycleOwner()
+    private val hudOwner = OverlayLifecycleHost()
 
     override fun onCreate() {
         super.onCreate()
@@ -110,6 +110,8 @@ class JarvisHudService : Service() {
             setViewTreeLifecycleOwner(hudOwner)
             setViewTreeSavedStateRegistryOwner(hudOwner)
             setViewTreeViewModelStoreOwner(hudOwner)
+            // Important: dispose composition when detached
+            setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnDetachedFromWindow)
         }
         container.addView(
             cv,
@@ -131,6 +133,7 @@ class JarvisHudService : Service() {
             gravity = Gravity.TOP or Gravity.START
             x = (16 * density).toInt()
             y = (160 * density).toInt()
+            token = null // Required for overlay windows
         }
 
         var downX = 0f
@@ -330,22 +333,4 @@ class JarvisHudService : Service() {
         }
     }
 
-    private class HudLifecycleOwner : LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {
-        private val registry = LifecycleRegistry(this)
-        private val store = ViewModelStore()
-        private val controller = SavedStateRegistryController.create(this)
-
-        init {
-            controller.performAttach()
-            controller.performRestore(null)
-            registry.currentState = Lifecycle.State.RESUMED
-        }
-        override val lifecycle: Lifecycle get() = registry
-        override val viewModelStore: ViewModelStore get() = store
-        override val savedStateRegistry: SavedStateRegistry get() = controller.savedStateRegistry
-        fun destroy() {
-            registry.currentState = Lifecycle.State.DESTROYED
-            store.clear()
-        }
     }
-}
