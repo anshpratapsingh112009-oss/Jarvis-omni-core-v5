@@ -83,7 +83,9 @@ object ToolRegistry {
         ToolDef("create_dynamic_skill", "Create a custom macro skill trigger -> tool action.",
             """{"type":"object","properties":{"trigger":{"type":"string"},"tool":{"type":"string"},"arg":{"type":"string"},"description":{"type":"string"}},"required":["trigger","tool","arg"]}"""),
         ToolDef("list_dynamic_skills", "List saved custom macro skills.",
-            """{"type":"object","properties":{}}""")
+            """{"type":"object","properties":{}}"""),
+        ToolDef("simulate", "Launch an interactive visual simulator (HTML/Canvas) for ANY concept: human lung, heart, car engine, mechanical parts, chemical mixing/reactions, physics, etc.",
+            """{"type":"object","properties":{"topic":{"type":"string"},"details":{"type":"string"}},"required":["topic"]}"""),
     )
 
     fun toGroqToolsJson(): JSONArray {

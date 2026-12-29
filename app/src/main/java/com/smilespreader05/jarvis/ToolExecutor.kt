@@ -10,6 +10,7 @@ class ToolExecutor(private val hardware: HardwareController) {
     private val fileHelper by lazy { FileManagerHelper(hardware.appContext) }
     private val adv by lazy { AdvancedHardwareHelper(hardware.appContext) }
     private val skills by lazy { DynamicSkillEngine(hardware.appContext) }
+    private val simEngine by lazy { SimulationEngine(VaultManager(hardware.appContext)) }
     fun memoryContext(): android.content.Context = hardware.appContext
 
     fun execute(name: String, argsJson: String): String {
@@ -128,6 +129,13 @@ class ToolExecutor(private val hardware: HardwareController) {
                     args.optString("arg"), args.optString("description", "")
                 )
                 "list_dynamic_skills" -> skills.listSkills()
+                "simulate" -> {
+                    val topic = args.optString("topic")
+                    val details = args.optString("details", "")
+                    val res = simEngine.generateCustomWithLlm(topic, details)
+                    hardware.openSandbox(res.html)
+                    res.summary
+                }
                 else -> "Unknown tool: $name"
             }
         } catch (e: Exception) {

@@ -7,6 +7,7 @@ class ReflexBrain(context: Context) {
     private val skills = DynamicSkillEngine(context.applicationContext)
     private val voiceLock = VoiceLockManager(context.applicationContext)
     private val battery = BatteryAwareManager(context.applicationContext)
+    private val simEngine = SimulationEngine(VaultManager(context.applicationContext))
 
     data class ReflexResult(
         val handled: Boolean,
@@ -19,6 +20,16 @@ class ReflexBrain(context: Context) {
         val lower = input.lowercase()
 
         // 1. Aegis Guard check
+        // Offline instant simulators
+        if (lower.contains("simulator") || lower.contains("simulate") || lower.contains("simulation") ||
+            lower.contains("mix karo") || lower.contains("mix kar") || lower.contains("reaction batao")) {
+            val res = simEngine.tryLocal(input, input)
+            if (res != null) {
+                hardware.openSandbox(res.html)
+                return ReflexResult(true, res.summary)
+            }
+        }
+
         val verdict = AegisGuard.inspectCommand(input)
         if (verdict.blocked) {
             return ReflexResult(true, "AEGIS ALERT (${verdict.severity}): ${verdict.reason}")
