@@ -57,6 +57,7 @@ fun JarvisRoot() {
     var camWaveOn by remember { mutableStateOf(false) }
     var camTrigger by remember { mutableStateOf<CameraHandWaveTrigger?>(null) }
     val log by JarvisVoiceService.logState.collectAsState()
+    var showVault by remember { mutableStateOf(false) }
     val mode by JarvisVoiceService.modeState.collectAsState()
     val muted by JarvisVoiceService.mutedState.collectAsState()
     var textCmd by remember { mutableStateOf("") }
@@ -144,6 +145,13 @@ fun JarvisRoot() {
                 Text("● $mode", color = Color(0xFF80DEEA), fontSize = 13.sp)
             }
             Text(if (hasMic) "Mic permission OK" else "Mic permission needed for voice", color = Color(0xFF607D8B), fontSize = 11.sp)
+            Button(
+                onClick = { showVault = true },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00838F))
+            ) { Text("🔑 SET API KEYS (GROQ / GEMINI)") }
+
+
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = { onMicPress() }, modifier = Modifier.weight(1f)) { Text("🎤 MIC") }
@@ -290,6 +298,18 @@ fun JarvisRoot() {
                     Text("Live Log", color = Color(0xFF00E5FF), fontSize = 13.sp)
                     Spacer(Modifier.height(6.dp))
                     Text(log, color = Color(0xFFB2EBF2), fontSize = 12.sp)
+                    }
+                }
+                    if (showVault) {
+                        VaultDialog(
+                            onDismiss = { showVault = false },
+                            onSaved = { msg -> JarvisVoiceService.logState.value += "\n$msg" }
+                        )
+                    }
+            }
+        }
+    }
+}
                 }
             }
         }
