@@ -20,12 +20,14 @@ object SmartRouter {
     )
 
     private val cooldownUntil = ConcurrentHashMap<String, Long>()
-    private val modelCache = ConcurrentHashMap<String, List<String>>()
-    private val geminiModelCache = ConcurrentHashMap<String, List<String>>()
+    private val groqCache = ConcurrentHashMap<String, List<String>>()
+    private val geminiCache = ConcurrentHashMap<String, List<String>>()
     private val rr = AtomicInteger(0)
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(65, TimeUnit.SECONDS).build()
+        .readTimeout(65, TimeUnit.SECONDS)
+        .build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     private fun keyId(p: String, m: String, k: String): String =
@@ -60,9 +62,9 @@ object SmartRouter {
         return keys.any { low.contains(it) }
     }
 
-    private fun fetchAvailableGroqModels(apiKey: String): List<String> {
-        val id = apiKey.hashCode().toString() + apiKey.takeLast(4)
-        modelCache[id]?.let { return it }
+    private fun fetchGroqModels(apiKey: String): List<String> {
+        val cid = apiKey.hashCode().toString() + apiKey.takeLast(4)
+        groqCache[cid]?.let { return it }
         return try {
             val req = Request.Builder()
                 .url("https://api.groq.com/openai/v1/models")
@@ -70,49 +72,95 @@ object SmartRouter {
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return emptyList()
-                val raw = resp.body?.string().orEmpty()
-                val arr = JSONObject(raw).optJSONArray("data") ?: return emptyList()
+                val arr = JSONObject(resp.body?.string().orEmpty()).optJSONArray("data") ?: return emptyList()
                 val list = mutableListOf<String>()
                 for (i in 0 until arr.length()) {
-                    val m = arr.getJSONObject(i).optString("id", "")
-                    if (m.isNotBlank()) list.add(m)
+                    val id = arr.getJSONObject(i).optString("id", "")
+                    if (id.isNotBlank() && !id.contains("whisper") && !id.contains("tts")) list.add(id)
                 }
-                if (list.isNotEmpty()) modelCache[id] = list
+                if (list.isNotEmpty()) groqCache[cid] = list
                 list
             }
         } catch (_: Exception) { emptyList() }
     }
 
-    private fun pickModels(apiKey: String, complex: Boolean): List<String> {
-        val preferred = if (complex) listOf(
-            "openai/gpt-oss-120b",
-            "openai/gpt-oss-20b",
-            "qwen/qwen3-32b",
-            "qwen/qwen3-27b",
-            "qwen/qwen3.6-27b",
-            "deepseek-r1-distill-llama-70b",
-            "llama-3.3-70b-versatile",
-            "llama3-70b-8192",
-            "mixtral-8x7b-32768"
+    private fun pickGroqModels(apiKey: String, complex: Boolean): List<String> {
+        val pref = if (complex) listOf(
+            "openai/gpt-oss-120b", "openai/gpt-oss-20b",
+            "llama-3.3-70b-versatile", "qwen/qwen3-32b"
         ) else listOf(
-            "openai/gpt-oss-20b",
-            "openai/gpt-oss-120b",
-            "llama-3.1-8b-instant",
-            "gemma2-9b-it",
-            "llama3-8b-8192",
-            "qwen/qwen3-32b"
+            "openai/gpt-oss-20b", "llama-3.1-8b-instant",
+            "openai/gpt-oss-120b", "gemma2-9b-it"
         )
-        val avail = fetchAvailableGroqModels(apiKey)
+        val avail = fetchGroqModels(apiKey)
         if (avail.isNotEmpty()) {
-            val availSet = avail.toSet()
-            val picked = preferred.filter { it in availSet }.toMutableList()
+            val set = avail.toSet()
+            val picked = pref.filter { it in set }.toMutableList()
             for (m in avail) {
-                if (picked.size >= 4) break
-                if (m !in picked && !m.contains("whisper") && !m.contains("tts")) picked.add(m)
+                if (picked.size >= 3) break
+                if (m !in picked && !m.contains("vision") && !m.contains("guard")) picked.add(m)
             }
-            if (picked.isNotEmpty()) return picked.take(4)
+            if (picked.isNotEmpty()) return picked.take(3)
         }
-        return preferred.take(4)
+        return pref.take(3)
+    }
+
+    private fun fetchGeminiModels(apiKey: String): List<String> {
+        val cid = apiKey.hashCode().toString() + apiKey.takeLast(4)
+        geminiCache[cid]?.let { return it }
+        return try {
+            val url = "https://generativelanguage.googleapis.com/v1beta/models?key=$apiKey"
+            val req = Request.Builder().url(url).build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return emptyList()
+                val arr = JSONObject(resp.body?.string().orEmpty()).optJSONArray("models") ?: return emptyList()
+                val list = mutableListOf<String>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val name = o.optString("name", "").removePrefix("models/")
+                    val methods = o.optJSONArray("supportedGenerationMethods")
+                    var ok = false
+                    if (methods != null) {
+                        for (j in 0 until methods.length()) {
+                            if (methods.optString(j) == "generateContent") { ok = true; break }
+                        }
+                    }
+                    if (ok && name.contains("gemini") &&
+                        !name.contains("embedding") && !name.contains("aqa") && !name.contains("tts")
+                    ) list.add(name)
+                }
+                val sorted = list.sortedBy { m ->
+                    when {
+                        m == "gemini-2.5-flash" -> 0
+                        m == "gemini-2.0-flash" -> 1
+                        m.contains("2.5-flash") -> 2
+                        m.contains("2.0-flash") -> 3
+                        m.contains("flash") -> 4
+                        else -> 5
+                    }
+                }
+                if (sorted.isNotEmpty()) geminiCache[cid] = sorted
+                sorted
+            }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    private fun pickGeminiModels(apiKey: String): List<String> {
+        val pref = listOf(
+            "gemini-2.5-flash", "gemini-2.0-flash",
+            "gemini-2.5-flash-lite", "gemini-flash-latest"
+        )
+        val avail = fetchGeminiModels(apiKey)
+        if (avail.isNotEmpty()) {
+            val set = avail.toSet()
+            val picked = pref.filter { it in set }.toMutableList()
+            for (m in avail) {
+                if (picked.size >= 3) break
+                if (m !in picked) picked.add(m)
+            }
+            if (picked.isNotEmpty()) return picked.take(3)
+        }
+        return pref.take(3)
     }
 
     fun candidates(
@@ -126,19 +174,23 @@ object SmartRouter {
         val gemKeys = vault.getGeminiKeys()
         val complex = isComplex(prompt, needsSim)
         val order = mutableListOf<Candidate>()
+
         if (groqKeys.isNotEmpty()) {
             val start = if (groqKeys.size > 1) rr.getAndIncrement() % groqKeys.size else 0
             for (i in groqKeys.indices) {
                 val k = groqKeys[(start + i) % groqKeys.size]
-                val models = pickModels(k, complex)
-                for (m in models) order.add(Candidate("groq", m, k, wantTools, preferStream))
+                for (m in pickGroqModels(k, complex)) {
+                    order.add(Candidate("groq", m, k, wantTools, preferStream))
+                }
             }
         }
         if (gemKeys.isNotEmpty()) {
             val start = if (gemKeys.size > 1) rr.getAndIncrement() % gemKeys.size else 0
             for (i in gemKeys.indices) {
                 val k = gemKeys[(start + i) % gemKeys.size]
-                order.add(Candidate("gemini", "gemini-2.5-flash", k, false, false))
+                for (m in pickGeminiModels(k)) {
+                    order.add(Candidate("gemini", m, k, false, false))
+                }
             }
         }
         val healthy = order.filter { isHealthy(it.provider, it.model, it.apiKey) }
@@ -197,13 +249,14 @@ object SmartRouter {
         val req = Request.Builder()
             .url("https://api.groq.com/openai/v1/chat/completions")
             .header("Authorization", "Bearer $apiKey")
-            .post(body.toString().toRequestBody(jsonType)).build()
+            .post(body.toString().toRequestBody(jsonType))
+            .build()
         client.newCall(req).execute().use { resp ->
             val raw = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) throw RuntimeException("Groq HTTP ${resp.code}: ${raw.take(160)}")
-            val choices = JSONObject(raw).optJSONArray("choices") ?: throw RuntimeException("No choices")
-            if (choices.length() == 0) throw RuntimeException("Empty choices")
-            return choices.getJSONObject(0).getJSONObject("message").optString("content", "").trim()
+            val arr = JSONObject(raw).optJSONArray("choices") ?: throw RuntimeException("No choices")
+            if (arr.length() == 0) throw RuntimeException("Empty choices")
+            return arr.getJSONObject(0).getJSONObject("message").optString("content", "").trim()
         }
     }
 
@@ -213,9 +266,8 @@ object SmartRouter {
         history: List<Pair<String, String>>,
         prompt: String
     ): String {
-        val models = pickGeminiModels(apiKey)
         var lastErr = "Gemini failed"
-        for (m in models) {
+        for (m in pickGeminiModels(apiKey)) {
             try {
                 val text = callGeminiRawWithModel(apiKey, m, systemPrompt, history, prompt)
                 if (text.isNotBlank()) {
@@ -251,9 +303,11 @@ object SmartRouter {
         }
         contents.put(JSONObject().put("role", "user")
             .put("parts", JSONArray().put(JSONObject().put("text", prompt))))
+
         val body = JSONObject()
             .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
             .put("contents", contents)
+
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
         val req = Request.Builder().url(url).post(body.toString().toRequestBody(jsonType)).build()
         client.newCall(req).execute().use { resp ->
