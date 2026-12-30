@@ -61,8 +61,8 @@ fun SandboxScreen(initialHtml: String, startFullscreen: Boolean) {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.databaseEnabled = true
-                        settings.useWideViewPort = true
-                        settings.loadWithOverviewMode = true
+                        settings.useWideViewPort = false
+                        settings.loadWithOverviewMode = false
                         settings.setSupportZoom(true)
                         settings.builtInZoomControls = false
                         setBackgroundColor(AndroidColor.parseColor("#04071A"))
@@ -75,19 +75,29 @@ fun SandboxScreen(initialHtml: String, startFullscreen: Boolean) {
             )
         }
 
-        // Minimal floating top bar
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(10.dp)
-                .background(Color(0xCC0A0E27), RoundedCornerShape(12.dp))
-                .padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedButton(onClick = { (context as? ComponentActivity)?.finish() }) { Text("←") }
-            OutlinedButton(onClick = { showCode = !showCode }) { Text("</>") }
-            Button(onClick = { preview = code; runId++ }) { Text("↻") }
+        if (!startFullscreen) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+                    .background(Color(0xCC0A0E27), RoundedCornerShape(12.dp))
+                    .padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(onClick = { (context as? ComponentActivity)?.finish() }) { Text("←") }
+                OutlinedButton(onClick = { showCode = !showCode }) { Text("</>") }
+                Button(onClick = { preview = code; runId++ }) { Text("↻") }
+            }
+        } else if (!showCode) {
+            SmallFloatingActionButton(
+                onClick = { showCode = true },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 52.dp, end = 8.dp),
+                containerColor = Color(0xAA111631),
+                contentColor = Color(0xFF00E5FF)
+            ) { Text("</>", fontSize = 11.sp) }
         }
 
         if (showCode) {
@@ -100,15 +110,18 @@ fun SandboxScreen(initialHtml: String, startFullscreen: Boolean) {
                     .border(1.dp, Color(0x5500E5FF), RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                     .padding(10.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("HTML / JS Code", color = Color(0xFF00E5FF), fontSize = 13.sp, modifier = Modifier.weight(1f))
                     OutlinedButton(onClick = {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText("JARVIS", code))
                         Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
                     }) { Text("COPY") }
-                    Spacer(Modifier.width(6.dp))
                     Button(onClick = { preview = code; runId++ }) { Text("RUN") }
+                    OutlinedButton(onClick = {
+                        if (startFullscreen) showCode = false
+                        else (context as? ComponentActivity)?.finish()
+                    }) { Text("CLOSE") }
                 }
                 OutlinedTextField(
                     value = code,
